@@ -17,6 +17,11 @@ public class PlayerInputScript : MonoBehaviour
 
     [Header("Inventory UI Listener")]
     [SerializeField] private InventoryUI inventoryUI;
+
+    // [Header("Camera Bob Movement")]
+    // [SerializeField] private bool isCameraBobEnabled = true; 
+    // [SerializeField, Range(0, 0.1f)] private float bobAmplitude = 0.015f; 
+    // [SerializeField, Range(0, 30)] private float bobFrequency = 10.0f;
     
     private float movementSpeed;
     private float targetSpeed;
@@ -34,7 +39,13 @@ public class PlayerInputScript : MonoBehaviour
     public bool IsRunning => isRunning;
     public bool IsFatigued => isFatigued;
 
+    // private float cameraBobSpeed = 3.0f;
+    // private Vector3 cameraBobStartPos;
+    // private CharacterController playerController;
+
     CinemachineCamera playerCam;
+    // Transform playerCamTransform;
+    // Transform cameraHolder;
     Rigidbody rb;
     Vector2 moveInput;
     float rotX;
@@ -101,7 +112,14 @@ public class PlayerInputScript : MonoBehaviour
             col.material = mat;
         }
 
+        // Get Player camera and Camera Holder
         playerCam = GetComponentInChildren<CinemachineCamera>();
+        // cameraHolder = this.transform.Find("cameraHolder").transform;
+
+        // For Camera bob
+        // playerController = GetComponent<CharacterController>();
+        // playerCamTransform = playerCam.transform;
+        // cameraBobStartPos = playerCamTransform.localPosition;
 
         if(playerCam != null)
         {
@@ -150,6 +168,14 @@ public class PlayerInputScript : MonoBehaviour
             return;
         }
 
+        // Camera Bob Script
+        // if(isCameraBobEnabled)
+        // {
+        //     ResetPosition();
+        //     CheckMotion();
+        //     playerCamTransform.LookAt(FocusTarget());
+        // }
+
         if (rb != null)
         {
             HandlePlayerMovement();
@@ -158,6 +184,7 @@ public class PlayerInputScript : MonoBehaviour
 
     void Update()
     {
+        // Movement Script
         if (isMovementLocked)
         {
             if (anim != null) anim.SetBool("isWalking", false);
@@ -178,6 +205,43 @@ public class PlayerInputScript : MonoBehaviour
     {
         moveInput = value.Get<Vector2>();
     }
+
+    // Camera Bob Script -- Unused for now
+    // private Vector3 FootStepMotion()
+    // {
+    //     Vector3 pos = Vector3.zero;
+    //     pos.y += Mathf.Sin(Time.time * bobFrequency) * bobAmplitude * Time.deltaTime;
+    //     pos.x += Mathf.Cos(Time.time * bobFrequency / 2) * bobAmplitude * 2 * Time.deltaTime;
+    //     return pos;
+    // }
+
+    // private void PlayMotion(Vector3 motion)
+    // {
+    //     playerCamTransform.localPosition += motion;
+    // }
+
+    // private void CheckMotion()
+    // {
+    //     float speed = new Vector3(playerController.velocity.x, 0, playerController.velocity.z).magnitude;
+
+    //     if(speed < cameraBobSpeed) return;
+    //     if(!playerController.isGrounded) return;
+
+    //     PlayMotion(FootStepMotion());
+    // }
+    
+    // private void ResetPosition()
+    // {
+    //     if(playerCamTransform.localPosition == cameraBobStartPos) return;
+    //     playerCamTransform.localPosition = Vector3.Lerp(playerCamTransform.localPosition, cameraBobStartPos, 1 * Time.deltaTime);
+    // }
+
+    // private Vector3 FocusTarget()
+    // {
+    //     Vector3 pos = new Vector3(transform.position.x, transform.position.y + playerCamTransform.localPosition.y, transform.position.z);
+    //     pos += cameraHolder.forward * 15.0f;
+    //     return pos;
+    // }
 
     private void HandlePlayerSprint()
     {

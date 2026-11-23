@@ -73,7 +73,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PhysicsPickup
   pickupRigidbody: {fileID: 5000000000000000005}
   pickupCollider: {fileID: 5000000000000000003}
-  pickupPositionOffset: {x: 0, y: 0, z: 0}
+  pickupPositionOffset: {x: -0.15, y: -0.1, z: 0}
   inventoryAcquisition: {fileID: 0}
   referenceItem: {fileID: 11400000, guid: 26ce4909d9eb4704dbf270dfb366ec4d, type: 2}
 --- !u!54 &5000000000000000005

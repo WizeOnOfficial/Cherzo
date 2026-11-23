@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -22,6 +23,12 @@ namespace GameDevelopmentProject.UI
         [SerializeField] private GameObject optionsPanel;
         [SerializeField] private GameObject creditsPanel;
 
+        [Header("Options Panel Content")]
+        [SerializeField] private Slider volumeSlider;
+        [SerializeField] private Slider sensitivitySlider;
+        [SerializeField] private Dropdown graphicsDropdown;
+        [SerializeField] private Toggle fullscreenToggle;
+
         // UI State
         private bool isOptionsOpen;
         private bool isCreditsOpen;
@@ -40,6 +47,18 @@ namespace GameDevelopmentProject.UI
             UnlockCursor();
             LoadSettings();
             EnsureButtonBindings();
+
+            // if(volumeSlider != null)
+            //     volumeSlider = optionsPanel.transform.Find("VolumeSlider").GetComponent<Slider>();
+
+            // if(sensitivitySlider != null)
+            //     sensitivitySlider = optionsPanel.transform.Find("SensitivitySlider").GetComponent<Slider>();
+
+            // if(graphicsDropdown != null)
+            //     graphicsDropdown = optionsPanel.transform.Find("GraphicsDropdown").GetComponent<Dropdown>();
+
+            // if(fullscreenToggle != null)
+            //     fullscreenToggle = optionsPanel.transform.Find("FullscreenToggle").GetComponent<Toggle>();
         }
 
         private void Start()
@@ -165,6 +184,7 @@ namespace GameDevelopmentProject.UI
             if (optionsPanel != null)
             {
                 optionsPanel.SetActive(true);
+                // MapOptionsContent();
             }
             else
             {
@@ -216,14 +236,14 @@ namespace GameDevelopmentProject.UI
             // Loading Overlay
             if (isLoadingScene)
             {
-                // DrawLoadingOverlay();
+                DrawLoadingOverlay();
                 return;
             }
 
             // Fallback Options Window
             if (isOptionsOpen && (optionsPanel == null || !optionsPanel.activeInHierarchy))
             {
-                // DrawOptionsDialog();
+                DrawOptionsDialog();
             }
 
             // Fallback Credits Window
@@ -233,104 +253,116 @@ namespace GameDevelopmentProject.UI
             }
         }
 
-        // private void DrawLoadingOverlay()
-        // {
-        //     float w = 380f;
-        //     float h = 100f;
-        //     var rect = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
-        //     GUI.Box(rect, GUIContent.none);
+        private void DrawLoadingOverlay()
+        {
+            float w = 380f;
+            float h = 100f;
+            var rect = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
+            GUI.Box(rect, GUIContent.none);
 
-        //     var titleStyle = new GUIStyle(GUI.skin.label)
-        //     {
-        //         fontSize = 16,
-        //         fontStyle = FontStyle.Bold,
-        //         alignment = TextAnchor.MiddleCenter
-        //     };
-        //     titleStyle.normal.textColor = Color.cyan;
-        //     GUI.Label(new Rect(rect.x + 10f, rect.y + 15f, w - 20f, 30f), $"LOADING FACILITY... {Mathf.RoundToInt(loadingProgress * 100f)}%", titleStyle);
+            var titleStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 16,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            titleStyle.normal.textColor = Color.cyan;
+            GUI.Label(new Rect(rect.x + 10f, rect.y + 15f, w - 20f, 30f), $"LOADING FACILITY... {Mathf.RoundToInt(loadingProgress * 100f)}%", titleStyle);
 
-        //     // Progress bar background
-        //     GUI.Box(new Rect(rect.x + 20f, rect.y + 55f, w - 40f, 20f), GUIContent.none);
-        //     // Progress bar fill
-        //     if (loadingProgress > 0.01f)
-        //     {
-        //         GUI.Box(new Rect(rect.x + 22f, rect.y + 57f, (w - 44f) * loadingProgress, 16f), GUIContent.none);
-        //     }
-        // }
+            // Progress bar background
+            GUI.Box(new Rect(rect.x + 20f, rect.y + 55f, w - 40f, 20f), GUIContent.none);
+            // Progress bar fill
+            if (loadingProgress > 0.01f)
+            {
+                GUI.Box(new Rect(rect.x + 22f, rect.y + 57f, (w - 44f) * loadingProgress, 16f), GUIContent.none);
+            }
+        }
 
-        // private void DrawOptionsDialog()
-        // {
-        //     float w = 460f;
-        //     float h = 360f;
-        //     var rect = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
-        //     GUI.Box(rect, GUIContent.none);
+        private void MapOptionsContent()
+        {
+            float newVol = volumeSlider.value;
+            if (Mathf.Abs(newVol - masterVolume) > 0.01f)
+            {
+                masterVolume = newVol;
+                AudioListener.volume = masterVolume;
+            }
 
-        //     var headerStyle = new GUIStyle(GUI.skin.label)
-        //     {
-        //         fontSize = 18,
-        //         fontStyle = FontStyle.Bold,
-        //         alignment = TextAnchor.MiddleCenter
-        //     };
-        //     headerStyle.normal.textColor = Color.green;
-        //     GUI.Label(new Rect(rect.x + 20f, rect.y + 15f, w - 40f, 30f), "SYSTEM SETTINGS", headerStyle);
+            mouseSensitivity = sensitivitySlider.value;
+        }
 
-        //     var labelStyle = new GUIStyle(GUI.skin.label)
-        //     {
-        //         fontSize = 13,
-        //         fontStyle = FontStyle.Bold,
-        //         alignment = TextAnchor.MiddleLeft
-        //     };
-        //     labelStyle.normal.textColor = Color.white;
+        private void DrawOptionsDialog()
+        {
+            float w = 460f;
+            float h = 360f;
+            var rect = new Rect((Screen.width - w) / 2f, (Screen.height - h) / 2f, w, h);
+            GUI.Box(rect, GUIContent.none);
 
-        //     // Master Volume
-        //     GUI.Label(new Rect(rect.x + 30f, rect.y + 60f, 150f, 25f), $"Master Volume: {Mathf.RoundToInt(masterVolume * 100f)}%", labelStyle);
-        //     float newVol = GUI.HorizontalSlider(new Rect(rect.x + 200f, rect.y + 65f, 220f, 20f), masterVolume, 0f, 1f);
-        //     if (Mathf.Abs(newVol - masterVolume) > 0.01f)
-        //     {
-        //         masterVolume = newVol;
-        //         AudioListener.volume = masterVolume;
-        //     }
+            var headerStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 18,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter
+            };
+            headerStyle.normal.textColor = Color.green;
+            GUI.Label(new Rect(rect.x + 20f, rect.y + 15f, w - 40f, 30f), "SYSTEM SETTINGS", headerStyle);
 
-        //     // Mouse Sensitivity
-        //     GUI.Label(new Rect(rect.x + 30f, rect.y + 105f, 160f, 25f), $"Mouse Sensitivity: {mouseSensitivity:0.0}x", labelStyle);
-        //     mouseSensitivity = GUI.HorizontalSlider(new Rect(rect.x + 200f, rect.y + 110f, 220f, 20f), mouseSensitivity, 0.2f, 3.0f);
+            var labelStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 13,
+                fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleLeft
+            };
+            labelStyle.normal.textColor = Color.white;
 
-        //     // Graphics Quality
-        //     GUI.Label(new Rect(rect.x + 30f, rect.y + 150f, 150f, 25f), "Graphics Quality:", labelStyle);
-        //     string[] qualityNames = QualitySettings.names;
-        //     if (qualityNames != null && qualityNames.Length > 0)
-        //     {
-        //         int qCount = Mathf.Min(4, qualityNames.Length);
-        //         float btnW = 220f / qCount;
-        //         for (int i = 0; i < qCount; i++)
-        //         {
-        //             bool isSelected = (qualityLevel == i);
-        //             if (GUI.Toggle(new Rect(rect.x + 200f + (i * btnW), rect.y + 150f, btnW, 25f), isSelected, qualityNames[i], "Button"))
-        //             {
-        //                 if (qualityLevel != i)
-        //                 {
-        //                     qualityLevel = i;
-        //                     QualitySettings.SetQualityLevel(qualityLevel, true);
-        //                 }
-        //             }
-        //         }
-        //     }
+            // Master Volume
+            GUI.Label(new Rect(rect.x + 30f, rect.y + 60f, 150f, 25f), $"Master Volume: {Mathf.RoundToInt(masterVolume * 100f)}%", labelStyle);
+            float newVol = GUI.HorizontalSlider(new Rect(rect.x + 200f, rect.y + 65f, 220f, 20f), masterVolume, 0f, 1f);
+            if (Mathf.Abs(newVol - masterVolume) > 0.01f)
+            {
+                masterVolume = newVol;
+                AudioListener.volume = masterVolume;
+            }
 
-        //     // Fullscreen Toggle
-        //     GUI.Label(new Rect(rect.x + 30f, rect.y + 195f, 150f, 25f), "Fullscreen Mode:", labelStyle);
-        //     bool newFullscreen = GUI.Toggle(new Rect(rect.x + 200f, rect.y + 195f, 120f, 25f), isFullscreen, isFullscreen ? "Enabled" : "Disabled");
-        //     if (newFullscreen != isFullscreen)
-        //     {
-        //         isFullscreen = newFullscreen;
-        //         Screen.fullScreen = isFullscreen;
-        //     }
+            // Mouse Sensitivity
+            GUI.Label(new Rect(rect.x + 30f, rect.y + 105f, 160f, 25f), $"Mouse Sensitivity: {mouseSensitivity:0.0}x", labelStyle);
+            mouseSensitivity = GUI.HorizontalSlider(new Rect(rect.x + 200f, rect.y + 110f, 220f, 20f), mouseSensitivity, 0.2f, 3.0f);
 
-        //     // Back / Save Button
-        //     if (GUI.Button(new Rect(rect.x + (w - 180f) / 2f, rect.y + h - 55f, 180f, 35f), "APPLY & CLOSE"))
-        //     {
-        //         CloseSubPanels();
-        //     }
-        // }
+            // Graphics Quality
+            GUI.Label(new Rect(rect.x + 30f, rect.y + 150f, 150f, 25f), "Graphics Quality:", labelStyle);
+            string[] qualityNames = QualitySettings.names;
+            if (qualityNames != null && qualityNames.Length > 0)
+            {
+                int qCount = Mathf.Min(4, qualityNames.Length);
+                float btnW = 220f / qCount;
+                for (int i = 0; i < qCount; i++)
+                {
+                    bool isSelected = (qualityLevel == i);
+                    if (GUI.Toggle(new Rect(rect.x + 200f + (i * btnW), rect.y + 150f, btnW, 25f), isSelected, qualityNames[i], "Button"))
+                    {
+                        if (qualityLevel != i)
+                        {
+                            qualityLevel = i;
+                            QualitySettings.SetQualityLevel(qualityLevel, true);
+                        }
+                    }
+                }
+            }
+
+            // Fullscreen Toggle
+            GUI.Label(new Rect(rect.x + 30f, rect.y + 195f, 150f, 25f), "Fullscreen Mode:", labelStyle);
+            bool newFullscreen = GUI.Toggle(new Rect(rect.x + 200f, rect.y + 195f, 120f, 25f), isFullscreen, isFullscreen ? "Enabled" : "Disabled");
+            if (newFullscreen != isFullscreen)
+            {
+                isFullscreen = newFullscreen;
+                Screen.fullScreen = isFullscreen;
+            }
+
+            // Back / Save Button
+            if (GUI.Button(new Rect(rect.x + (w - 180f) / 2f, rect.y + h - 55f, 180f, 35f), "APPLY & CLOSE"))
+            {
+                CloseSubPanels();
+            }
+        }
 
         // private void DrawCreditsDialog()
         // {

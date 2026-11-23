@@ -8,13 +8,21 @@ public class InventoryUI : MonoBehaviour
     [SerializeField] private GameObject m_inventoryPanel;
     [SerializeField] private Transform m_contentContainer;
 
+    [SerializeField, Range(0f, 1f)] float fadeTime = 0.2f;
+
+    private CanvasGroup inventoryCanvasGroup;
+    private InventoryUIAnimator inventoryUIAnimator;
     public event System.Action OnInventoryOpened;
     public event System.Action OnInventoryClosed;
     public event System.Action<InventoryItemData> OnItemSelected;
     private bool m_isSubscribed = false;
+    private bool isInventoryOpen;
 
     private void Start()
     {
+        inventoryUIAnimator = GetComponent<InventoryUIAnimator>();
+        inventoryCanvasGroup = m_inventoryPanel.GetComponent<CanvasGroup>();
+        
         if (m_contentContainer == null)
         {
             m_contentContainer = transform;
@@ -22,7 +30,9 @@ public class InventoryUI : MonoBehaviour
         
         if (m_inventoryPanel != null)
         {
-            m_inventoryPanel.SetActive(false);
+            m_inventoryPanel.SetActive(true);
+            isInventoryOpen = false;
+            inventoryUIAnimator.InventoryInitialize(inventoryCanvasGroup);
         }
 
         TrySubscribe();
@@ -54,13 +64,14 @@ public class InventoryUI : MonoBehaviour
     {
         if (m_inventoryPanel == null) return;
 
-        bool newState = !m_inventoryPanel.activeSelf;
-        m_inventoryPanel.SetActive(newState);
+        bool newState = !isInventoryOpen;
 
         if (newState)
         {
             OnUpdateInventory();
+            inventoryUIAnimator.InventoryFadeIn(inventoryCanvasGroup, fadeTime);
             OnInventoryOpened?.Invoke();
+            isInventoryOpen = true;
         }
         else
         {
@@ -68,7 +79,9 @@ public class InventoryUI : MonoBehaviour
             {
                 EventSystem.current.SetSelectedGameObject(null);
             }
+            inventoryUIAnimator.InventoryFadeOut(inventoryCanvasGroup, fadeTime);
             OnInventoryClosed?.Invoke();
+            isInventoryOpen = false;
         }
     }
 
