@@ -24,7 +24,7 @@ RenderSettings:
   m_AmbientEquatorColor: {r: 0.114, g: 0.125, b: 0.133, a: 1}
   m_AmbientGroundColor: {r: 0.047, g: 0.043, b: 0.035, a: 1}
   m_AmbientIntensity: 1
-  m_AmbientMode: 3
+  m_AmbientMode: 0
   m_SubtractiveShadowColor: {r: 0.42, g: 0.478, b: 0.627, a: 1}
   m_SkyboxMaterial: {fileID: 10304, guid: 0000000000000000f000000000000000, type: 0}
   m_HaloStrength: 0.5
@@ -1110,7 +1110,7 @@ GameObject:
   - component: {fileID: 39597869}
   - component: {fileID: 39597868}
   - component: {fileID: 39597867}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (31)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -1657,7 +1657,7 @@ GameObject:
   - component: {fileID: 50458727}
   - component: {fileID: 50458726}
   - component: {fileID: 50458725}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (23)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -2255,7 +2255,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GameDevelopmentProject.Quest.Quest2ObjectiveTracker
   eventHub: {fileID: 1349513032}
-  inventoryQuery: {fileID: 0}
+  inventoryQuery: {fileID: 1349513031}
 --- !u!1 &88880010
 GameObject:
   m_ObjectHideFlags: 0
@@ -2323,7 +2323,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GameDevelopmentProject.Quest.MaintenanceWingAreaTrigger
   eventHub: {fileID: 1349513032}
-  playerRoot: {fileID: 0}
+  playerRoot: {fileID: 1173742848}
 --- !u!65 &88880020
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -2558,7 +2558,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 10303, guid: 0000000000000000f000000000000000, type: 0}
+  - {fileID: 2100000, guid: 0cbde3a1317333841be90ef614be43cd, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -2692,73 +2692,6 @@ MonoBehaviour:
   rotateSpeed: 60
   rotateAxis: {x: 0, y: 1, z: 0}
   rotateInWorldSpace: 1
---- !u!1 &88880090
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 88880091}
-  - component: {fileID: 88880092}
-  - component: {fileID: 88880093}
-  m_Layer: 0
-  m_Name: ControlRoomWinTrigger
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &88880091
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 88880090}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -6.82, y: 1.56, z: 24.5}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!65 &88880092
-BoxCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 88880090}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_IsTrigger: 1
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Size: {x: 2.5, y: 2.5, z: 2}
-  m_Center: {x: 0, y: 0, z: 0}
---- !u!114 &88880093
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 88880090}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 03d4bbac4a2261e4aac6aefc8ddc8a34, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::GameDevelopmentProject.Quest.ControlRoomWinTrigger
-  eventHub: {fileID: 1349513032}
 --- !u!65 &88880100
 BoxCollider:
   m_ObjectHideFlags: 0
@@ -2866,7 +2799,7 @@ GameObject:
   - component: {fileID: 88880107}
   - component: {fileID: 88880108}
   m_Layer: 0
-  m_Name: ControlRoomWinTrigger_ConPan
+  m_Name: ControlRoomWinTrigger
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -4057,7 +3990,7 @@ GameObject:
   - component: {fileID: 144794639}
   - component: {fileID: 144794638}
   - component: {fileID: 144794637}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (13)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -5234,7 +5167,7 @@ GameObject:
   - component: {fileID: 201522506}
   - component: {fileID: 201522505}
   - component: {fileID: 201522504}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (24)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -5616,7 +5549,7 @@ GameObject:
   - component: {fileID: 207228759}
   - component: {fileID: 207228758}
   - component: {fileID: 207228757}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (26)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -6562,7 +6495,7 @@ GameObject:
   - component: {fileID: 277823158}
   - component: {fileID: 277823157}
   - component: {fileID: 277823156}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (18)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -7311,7 +7244,7 @@ GameObject:
   - component: {fileID: 292104732}
   - component: {fileID: 292104731}
   - component: {fileID: 292104730}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (5)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -7989,7 +7922,7 @@ GameObject:
   - component: {fileID: 317428998}
   - component: {fileID: 317428997}
   - component: {fileID: 317428996}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (11)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -8544,7 +8477,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 327985315}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: TembokConPanel
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -8987,7 +8920,7 @@ GameObject:
   - component: {fileID: 345268884}
   - component: {fileID: 345268883}
   - component: {fileID: 345268882}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (29)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -9221,7 +9154,7 @@ GameObject:
   - component: {fileID: 351935543}
   - component: {fileID: 351935542}
   - component: {fileID: 351935541}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (8)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -9736,7 +9669,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 380258880}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: TembokITRoom
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -11054,7 +10987,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 431067950}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: TembokMap
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -11714,7 +11647,7 @@ GameObject:
   - component: {fileID: 451799990}
   - component: {fileID: 451799989}
   - component: {fileID: 451799988}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (21)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -12238,7 +12171,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 467979200}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: TembokLab
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -13780,7 +13713,7 @@ GameObject:
   - component: {fileID: 557297174}
   - component: {fileID: 557297173}
   - component: {fileID: 557297172}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (4)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -15199,7 +15132,7 @@ GameObject:
   - component: {fileID: 621498686}
   - component: {fileID: 621498685}
   - component: {fileID: 621498684}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (27)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -18975,7 +18908,7 @@ GameObject:
   - component: {fileID: 786346166}
   - component: {fileID: 786346165}
   - component: {fileID: 786346164}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -19545,7 +19478,7 @@ GameObject:
   - component: {fileID: 806964992}
   - component: {fileID: 806964991}
   - component: {fileID: 806964990}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (2)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -20489,7 +20422,7 @@ GameObject:
   - component: {fileID: 875017319}
   - component: {fileID: 875017318}
   - component: {fileID: 875017317}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (15)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -21216,7 +21149,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 904615185}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: TembokRoom1
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -21261,7 +21194,7 @@ GameObject:
   - component: {fileID: 912249636}
   - component: {fileID: 912249635}
   - component: {fileID: 912249634}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (6)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -26014,7 +25947,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1141005204}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: TembokLobby
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -27185,7 +27118,7 @@ GameObject:
   - component: {fileID: 1197779697}
   - component: {fileID: 1197779696}
   - component: {fileID: 1197779695}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (14)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -28166,7 +28099,7 @@ GameObject:
   - component: {fileID: 1227678127}
   - component: {fileID: 1227678126}
   - component: {fileID: 1227678125}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (30)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -32053,7 +31986,7 @@ GameObject:
   - component: {fileID: 1377622987}
   - component: {fileID: 1377622986}
   - component: {fileID: 1377622985}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (1)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -33608,7 +33541,7 @@ GameObject:
   - component: {fileID: 1433836920}
   - component: {fileID: 1433836919}
   - component: {fileID: 1433836918}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (19)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -33990,7 +33923,7 @@ GameObject:
   - component: {fileID: 1446250732}
   - component: {fileID: 1446250731}
   - component: {fileID: 1446250730}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (9)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -35904,7 +35837,7 @@ GameObject:
   - component: {fileID: 1509485764}
   - component: {fileID: 1509485763}
   - component: {fileID: 1509485762}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (20)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -37197,7 +37130,7 @@ GameObject:
   - component: {fileID: 1560540681}
   - component: {fileID: 1560540680}
   - component: {fileID: 1560540679}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (7)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -37581,7 +37514,7 @@ GameObject:
   - component: {fileID: 1573884888}
   - component: {fileID: 1573884887}
   - component: {fileID: 1573884886}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (12)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -37783,7 +37716,7 @@ GameObject:
   - component: {fileID: 1578252500}
   - component: {fileID: 1578252499}
   - component: {fileID: 1578252498}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (16)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -40429,7 +40362,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1661077061
 Transform:
   m_ObjectHideFlags: 0
@@ -40516,7 +40449,7 @@ GameObject:
   - component: {fileID: 1665585061}
   - component: {fileID: 1665585060}
   - component: {fileID: 1665585059}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (3)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -43032,7 +42965,7 @@ GameObject:
   - component: {fileID: 1747683072}
   - component: {fileID: 1747683071}
   - component: {fileID: 1747683070}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (28)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -43429,7 +43362,7 @@ GameObject:
   - component: {fileID: 1773776843}
   - component: {fileID: 1773776842}
   - component: {fileID: 1773776841}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (10)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -45389,7 +45322,7 @@ GameObject:
   - component: {fileID: 1845383348}
   - component: {fileID: 1845383347}
   - component: {fileID: 1845383346}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (17)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -47005,7 +46938,7 @@ GameObject:
   - component: {fileID: 1937648887}
   - component: {fileID: 1937648886}
   - component: {fileID: 1937648885}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (22)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -47693,7 +47626,7 @@ GameObject:
   - component: {fileID: 1952667843}
   - component: {fileID: 1952667842}
   - component: {fileID: 1952667841}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (32)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -48197,7 +48130,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 1974259421}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: TembokConRoom
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -49113,7 +49046,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 2038881840}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: TembokJanitor
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -49274,7 +49207,7 @@ GameObject:
   - component: {fileID: 2052025703}
   - component: {fileID: 2052025702}
   - component: {fileID: 2052025701}
-  m_Layer: 0
+  m_Layer: 2
   m_Name: Tembok (25)
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -240335,6 +240268,5 @@ SceneRoots:
   - {fileID: 1321798501}
   - {fileID: 88880011}
   - {fileID: 88880071}
-  - {fileID: 88880091}
   - {fileID: 88880106}
   - {fileID: 1641959595}
