@@ -39,6 +39,29 @@ public class PlayerInputScript : MonoBehaviour
     public bool IsRunning => isRunning;
     public bool IsFatigued => isFatigued;
 
+    public void RestoreRescueCheckpoint(Vector3 position, float yaw, float checkpointStamina)
+    {
+        rotX = yaw;
+        rotY = 0f;
+        moveInput = Vector2.zero;
+        stamina = Mathf.Clamp(checkpointStamina, 0f, maxStamina);
+        isFatigued = false;
+        isRunning = false;
+        fatigueTimer = 0f;
+        targetSpeed = baseSpeed;
+        movementSpeed = baseSpeed;
+        Quaternion rotation = Quaternion.Euler(0f, yaw, 0f);
+        if (rb != null)
+        {
+            rb.position = position;
+            rb.rotation = rotation;
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+        }
+        transform.SetPositionAndRotation(position, rotation);
+        if (playerCam != null) playerCam.transform.localRotation = Quaternion.identity;
+    }
+
     // private float cameraBobSpeed = 3.0f;
     // private Vector3 cameraBobStartPos;
     // private CharacterController playerController;

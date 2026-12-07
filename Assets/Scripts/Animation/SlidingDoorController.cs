@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 
@@ -24,6 +25,7 @@ namespace GameDevelopmentProject.Animation
         private bool isOpen;
 
         public bool IsOpen => isOpen;
+        public event Action Opened;
 
         private void Awake()
         {
@@ -50,14 +52,9 @@ namespace GameDevelopmentProject.Animation
 
         public void OpenDoor()
         {
-            if (isOpen)
+            if (isOpen || activeSlideCoroutine != null)
             {
                 return;
-            }
-
-            if (activeSlideCoroutine != null)
-            {
-                StopCoroutine(activeSlideCoroutine);
             }
 
             activeSlideCoroutine = StartCoroutine(SlideRoutine(openedLocalPosition, true));
@@ -97,6 +94,7 @@ namespace GameDevelopmentProject.Animation
             transform.localPosition = targetLocalPos;
             isOpen = targetIsOpen;
             activeSlideCoroutine = null;
+            if (isOpen) Opened?.Invoke();
         }
 
         private void PlaySound(AudioClip clip)

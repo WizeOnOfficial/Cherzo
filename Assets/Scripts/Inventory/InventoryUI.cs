@@ -39,6 +39,7 @@ public class InventoryUI : MonoBehaviour
     }
 
     public bool IsOpen => m_inventoryPanel != null && m_inventoryPanel.activeSelf;
+    public bool IsInventoryOpen => isInventoryOpen;
 
     private void InventoryVisibility()
     {

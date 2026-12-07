@@ -15,6 +15,7 @@ public class InteractionController : MonoBehaviour
     private float suppressInteractionUntilTime;
 
     public string InteractionText => interactionText != null ? interactionText.text : string.Empty;
+    public float InteractionDistance => interactionDistance;
 
     public void SuppressInteraction(float duration = 0.25f)
     {

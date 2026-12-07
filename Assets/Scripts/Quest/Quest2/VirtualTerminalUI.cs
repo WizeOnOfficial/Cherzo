@@ -166,15 +166,10 @@ namespace GameDevelopmentProject.Quest
         {
             if (!isOpen) return;
 
-            bool escapePressed = false;
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                escapePressed = true;
-            }
-            else if (Input.GetKeyDown(KeyCode.Escape))
-            {
-                escapePressed = true;
-            }
+            bool escapePressed = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+#if ENABLE_LEGACY_INPUT_MANAGER
+            escapePressed |= Input.GetKeyDown(KeyCode.Escape);
+#endif
 
             if (escapePressed)
             {

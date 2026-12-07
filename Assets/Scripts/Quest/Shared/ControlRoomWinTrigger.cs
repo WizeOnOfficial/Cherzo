@@ -1,4 +1,5 @@
 using UnityEngine;
+using GameDevelopmentProject.Quest.Uas;
 
 namespace GameDevelopmentProject.Quest
 {
@@ -7,6 +8,7 @@ namespace GameDevelopmentProject.Quest
     public class ControlRoomWinTrigger : MonoBehaviour
     {
         [SerializeField] private GameplayEventHub eventHub;
+        [SerializeField] private UasProgression uasProgression;
         private bool hasTriggered;
 
         private void Awake()
@@ -42,6 +44,15 @@ namespace GameDevelopmentProject.Quest
 
             if (!other.CompareTag("Player") && other.GetComponent<PlayerInputScript>() == null && other.GetComponentInParent<PlayerInputScript>() == null)
             {
+                return;
+            }
+
+            if (uasProgression != null && uasProgression.isActiveAndEnabled)
+            {
+                if (!uasProgression.WaitingForControlRoomEntry || eventHub == null) return;
+
+                hasTriggered = true;
+                eventHub.PublishAreaEntered(QuestGameplayIds.ControlRoom);
                 return;
             }
 

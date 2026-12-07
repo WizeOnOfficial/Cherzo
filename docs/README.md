@@ -20,6 +20,7 @@ AI wajib mempertahankan label status ini. Jangan menggambarkan kontrak `Planned`
 | [`architecture.md`](architecture.md) | Batas modul dan dependency yang diizinkan. |
 | [`gameplay-contracts.md`](gameplay-contracts.md) | Event, state, ID, dan API lintas modul. |
 | [`quest-flow.md`](quest-flow.md) | Urutan gameplay dan acceptance flow. |
+| [`UAS_POST_UTS_ASSET_GUIDE.md`](UAS_POST_UTS_ASSET_GUIDE.md) | Alur Q1–Q4 pasca-UTS, registri prefab, binding scene, dan cara mengganti aset. |
 | [`quest-architecture.md`](quest-architecture.md) | Diagram arsitektur dan alur event antar-modul Quest. |
 | [`inventory-contract.md`](inventory-contract.md) | Kontrak Inventory System. |
 | [`inventory-quest-integration-contract.md`](inventory-quest-integration-contract.md) | Boundary ketat integrasi Inventory dengan Quest. |

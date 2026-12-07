@@ -33,6 +33,7 @@ namespace GameDevelopmentProject.UI
         [SerializeField] private Button loseMainMenuButton;
 
         private bool isGameOver;
+        private bool isUtsCountdownComplete;
         private bool isWinState;
         private string currentObjective = "Search the lobby for security clearance credentials.";
         private bool hasKeycard;
@@ -73,7 +74,7 @@ namespace GameDevelopmentProject.UI
 
         private void Update()
         {
-            if (isGameOver)
+            if (isGameOver || isUtsCountdownComplete)
             {
                 return;
             }
@@ -117,7 +118,7 @@ namespace GameDevelopmentProject.UI
 
         private void OnGUI()
         {
-            if (timerText == null || !timerText.gameObject.activeInHierarchy)
+            if (!isUtsCountdownComplete && (timerText == null || !timerText.gameObject.activeInHierarchy))
             {
                 int min = Mathf.FloorToInt(timeRemainingSeconds / 60f);
                 int sec = Mathf.FloorToInt(timeRemainingSeconds % 60f);
@@ -196,7 +197,7 @@ namespace GameDevelopmentProject.UI
 
         private void OnEnable()
         {
-            if (eventHub != null)
+            if (eventHub != null && !isUtsCountdownComplete)
             {
                 eventHub.ItemAdded += HandleItemAdded;
                 eventHub.AccessResolved += HandleAccessResolved;
@@ -207,6 +208,11 @@ namespace GameDevelopmentProject.UI
         }
 
         private void OnDisable()
+        {
+            UnsubscribeFromUtsObjectives();
+        }
+
+        private void UnsubscribeFromUtsObjectives()
         {
             if (eventHub != null)
             {
@@ -358,9 +364,19 @@ namespace GameDevelopmentProject.UI
             }
         }
 
+        public bool TryCompleteUtsCountdown()
+        {
+            if (isGameOver || isUtsCountdownComplete || timeRemainingSeconds <= 0f) return false;
+
+            isUtsCountdownComplete = true;
+            if (timerText != null) timerText.enabled = false;
+            UnsubscribeFromUtsObjectives();
+            return true;
+        }
+
         public void TriggerWinCondition()
         {
-            if (isGameOver) return;
+            if (isGameOver || isUtsCountdownComplete) return;
             isGameOver = true;
             isWinState = true;
 
@@ -382,7 +398,7 @@ namespace GameDevelopmentProject.UI
 
         public void TriggerLoseCondition()
         {
-            if (isGameOver) return;
+            if (isGameOver || isUtsCountdownComplete) return;
             isGameOver = true;
             isWinState = false;
 
