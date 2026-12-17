@@ -33,7 +33,14 @@ namespace GameDevelopmentProject.Environment
         {
             EnsureRoomRoots();
 
+            var playerScript = Object.FindFirstObjectByType<PlayerInputScript>();
+            bool hasSpawnBounds = playerScript != null;
+            Bounds spawnBounds = hasSpawnBounds
+                ? new Bounds(playerScript.transform.position, new Vector3(1.2f, 2.2f, 1.2f))
+                : default;
+
             int collidersAdded = 0;
+            int nonReadableSkipped = 0;
             int totalRoomsProcessed = 0;
 
             foreach (var room in roomRoots)
@@ -47,7 +54,7 @@ namespace GameDevelopmentProject.Environment
                 {
                     if (mf == null) continue;
 
-                    if (TryAddExactCollider(mf.gameObject))
+                    if (TryAddExactCollider(mf.gameObject, hasSpawnBounds, spawnBounds, ref nonReadableSkipped))
                     {
                         roomColliders++;
                     }
@@ -57,7 +64,7 @@ namespace GameDevelopmentProject.Environment
                 Debug.Log($"[EnvironmentPropColliderManager] Room '{room.name}': Added {roomColliders} exact MeshColliders.");
             }
 
-            Debug.Log($"[EnvironmentPropColliderManager] Finished! Added {collidersAdded} exact MeshColliders across {totalRoomsProcessed} facility rooms.");
+            Debug.Log($"[EnvironmentPropColliderManager] Finished! Added {collidersAdded} exact MeshColliders ({nonReadableSkipped} non-readable meshes skipped) across {totalRoomsProcessed} facility rooms.");
         }
 
         private void EnsureRoomRoots()
@@ -103,7 +110,7 @@ namespace GameDevelopmentProject.Environment
             list.CopyTo(roomRoots);
         }
 
-        private bool TryAddExactCollider(GameObject target)
+        private bool TryAddExactCollider(GameObject target, bool hasSpawnBounds, Bounds spawnBounds, ref int nonReadableSkipped)
         {
             if (target == null) return false;
 
@@ -140,6 +147,13 @@ namespace GameDevelopmentProject.Environment
                 return false;
             }
 
+            // Non-readable meshes cannot cook MeshCollider in standalone builds; skip cleanly rather than creating solid BoxColliders over hollow furniture
+            if (!mf.sharedMesh.isReadable)
+            {
+                nonReadableSkipped++;
+                return false;
+            }
+
             // Must have valid geometric triangles
             if (mf.sharedMesh.vertexCount < 3)
             {
@@ -152,17 +166,11 @@ namespace GameDevelopmentProject.Environment
             mc.convex = false;
 
             // SPATIAL SAFETY GUARD: Verify this new collider does not intersect Player spawn position!
-            var playerScript = Object.FindFirstObjectByType<PlayerInputScript>();
-            if (playerScript != null)
+            if (hasSpawnBounds && mc.bounds.Intersects(spawnBounds))
             {
-                Vector3 playerPos = playerScript.transform.position;
-                Bounds spawnBounds = new Bounds(playerPos, new Vector3(1.2f, 2.2f, 1.2f));
-                if (mc.bounds.Intersects(spawnBounds))
-                {
-                    Debug.LogWarning($"[EnvironmentPropColliderManager] Skipping collider on '{target.name}' because it intersects player spawn at {playerPos}!");
-                    Destroy(mc);
-                    return false;
-                }
+                Debug.LogWarning($"[EnvironmentPropColliderManager] Skipping collider on '{target.name}' because it intersects player spawn at {spawnBounds.center}!");
+                Destroy(mc);
+                return false;
             }
 
             return true;

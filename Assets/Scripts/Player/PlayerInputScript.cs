@@ -38,6 +38,25 @@ public class PlayerInputScript : MonoBehaviour
 
     public bool IsRunning => isRunning;
     public bool IsFatigued => isFatigued;
+    public float StaminaNormalized => maxStamina > 0.01f ? Mathf.Clamp01(stamina / maxStamina) : 1f;
+
+    public void ClearMovementState()
+    {
+        moveInput = Vector2.zero;
+        isRunning = false;
+        isMoving = false;
+        targetSpeed = baseSpeed;
+        movementSpeed = baseSpeed;
+        if (rb != null)
+        {
+            rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
+            rb.angularVelocity = Vector3.zero;
+        }
+        if (anim != null)
+        {
+            anim.SetBool("isWalking", false);
+        }
+    }
 
     public void RestoreRescueCheckpoint(Vector3 position, float yaw, float checkpointStamina)
     {
@@ -95,6 +114,7 @@ public class PlayerInputScript : MonoBehaviour
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         isMovementLocked = false;
+        rotX = transform.eulerAngles.y;
 
         anim = GetComponent<Animator>();
         if (anim == null) anim = GetComponentInChildren<Animator>();
@@ -107,10 +127,13 @@ public class PlayerInputScript : MonoBehaviour
         targetSpeed = baseSpeed;
         movementSpeed = baseSpeed;
 
-        float savedSensitivity = PlayerPrefs.GetFloat("MouseSensitivity", 1.0f);
-        if (savedSensitivity > 0.05f)
+        if (PlayerPrefs.HasKey("MouseSensitivity"))
         {
-            sensitivitySpeed = savedSensitivity;
+            float savedSensitivity = PlayerPrefs.GetFloat("MouseSensitivity", sensitivitySpeed);
+            if (savedSensitivity > 0.05f)
+            {
+                sensitivitySpeed = savedSensitivity;
+            }
         }
 
         rb = GetComponent<Rigidbody>();
@@ -166,8 +189,7 @@ public class PlayerInputScript : MonoBehaviour
 
     private Vector2 GetCurrentMoveInput()
     {
-        Vector2 input = moveInput;
-        if (input.sqrMagnitude < 0.01f && Keyboard.current != null)
+        if (Keyboard.current != null)
         {
             float h = 0f;
             float v = 0f;
@@ -175,19 +197,30 @@ public class PlayerInputScript : MonoBehaviour
             if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed) v -= 1f;
             if (Keyboard.current.aKey.isPressed || Keyboard.current.leftArrowKey.isPressed) h -= 1f;
             if (Keyboard.current.dKey.isPressed || Keyboard.current.rightArrowKey.isPressed) h += 1f;
-            input = new Vector2(h, v);
+            if (h != 0f || v != 0f)
+            {
+                return new Vector2(h, v);
+            }
         }
-        return input;
+
+        if (Gamepad.current != null)
+        {
+            Vector2 stick = Gamepad.current.leftStick.ReadValue();
+            if (stick.sqrMagnitude > 0.01f)
+            {
+                return stick;
+            }
+        }
+
+        moveInput = Vector2.zero;
+        return Vector2.zero;
     }
 
     void FixedUpdate()
     {
-        if (isMovementLocked)
+        if (isMovementLocked || Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
         {
-            if (rb != null)
-            {
-                rb.linearVelocity = new Vector3(0f, rb.linearVelocity.y, 0f);
-            }
+            ClearMovementState();
             return;
         }
 
@@ -201,6 +234,7 @@ public class PlayerInputScript : MonoBehaviour
 
         if (rb != null)
         {
+            rb.MoveRotation(Quaternion.Euler(0f, rotX, 0f));
             HandlePlayerMovement();
         }
     }
@@ -208,7 +242,7 @@ public class PlayerInputScript : MonoBehaviour
     void Update()
     {
         // Movement Script
-        if (isMovementLocked)
+        if (isMovementLocked || Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
         {
             if (anim != null) anim.SetBool("isWalking", false);
             return;
@@ -340,11 +374,14 @@ public class PlayerInputScript : MonoBehaviour
 
     private void HandlePlayerLook()
     {
-        if (Mouse.current == null || playerCam == null) return;
+        if (Mouse.current == null || playerCam == null || Cursor.lockState != CursorLockMode.Locked || Cursor.visible) return;
 
         // Potentially screwing up the movement if Controller connected - Only Mouse.current is expected
         rotX += Mouse.current.delta.x.ReadValue() * 0.05f * sensitivitySpeed;
-        this.transform.rotation = Quaternion.Euler(0, rotX, 0);
+        if (rb == null)
+        {
+            this.transform.rotation = Quaternion.Euler(0, rotX, 0);
+        }
 
         rotY += Mouse.current.delta.y.ReadValue() * 0.05f * sensitivitySpeed;
         rotY = Mathf.Clamp(rotY, minLookValue, maxLookValue);
@@ -367,6 +404,8 @@ public class PlayerInputScript : MonoBehaviour
 
     private void OnDisable()
     {
+        ClearMovementState();
+
         if (inventoryUI != null)
         {
             inventoryUI.OnInventoryClosed -= HandleInventoryClosed;
@@ -376,6 +415,7 @@ public class PlayerInputScript : MonoBehaviour
 
     private void HandleInventoryOpened()
     {
+        ClearMovementState();
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible = true;
         isMovementLocked = true;
@@ -383,6 +423,7 @@ public class PlayerInputScript : MonoBehaviour
 
     private void HandleInventoryClosed()
     {
+        ClearMovementState();
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
         isMovementLocked = false;

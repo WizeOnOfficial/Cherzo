@@ -24,8 +24,20 @@ public class InventorySystem : MonoBehaviour
         m_itemDictionary = new Dictionary<InventoryItemData, InventoryItem>();
     }
 
+    private void OnDestroy()
+    {
+        if (current == this)
+        {
+            current = null;
+        }
+    }
+
     public void Add(InventoryItemData referenceData)
     {
+        if (referenceData == null) return;
+        m_itemDictionary ??= new Dictionary<InventoryItemData, InventoryItem>();
+        inventory ??= new List<InventoryItem>();
+
         Debug.Log("[InventorySystem] Add called for: " + referenceData.displayName);
         if(m_itemDictionary.TryGetValue(referenceData, out InventoryItem value))
         {
@@ -43,6 +55,8 @@ public class InventorySystem : MonoBehaviour
 
     public void Remove(InventoryItemData referenceData)
     {
+        if (referenceData == null || m_itemDictionary == null || inventory == null) return;
+
         if(m_itemDictionary.TryGetValue(referenceData, out InventoryItem value))
         {
             value.RemoveFromStack();

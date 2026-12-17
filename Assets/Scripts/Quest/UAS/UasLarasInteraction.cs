@@ -68,6 +68,8 @@ namespace GameDevelopmentProject.Quest.Uas
             pose = next;
             if (stateIndicator == null) return;
 
+            indicatorProperties ??= new MaterialPropertyBlock();
+
             Color color = pose switch
             {
                 UasRescueStage.Recovery => new Color(0.34f, 1f, 0.81f),

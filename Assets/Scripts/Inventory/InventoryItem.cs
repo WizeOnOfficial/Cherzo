@@ -26,6 +26,9 @@ public class InventoryItem
 
     public void RemoveFromStack()
     {
-        stackSize--;
+        if (stackSize > 0)
+        {
+            stackSize--;
+        }
     }
 }

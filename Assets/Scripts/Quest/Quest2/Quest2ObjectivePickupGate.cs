@@ -6,7 +6,7 @@ namespace GameDevelopmentProject.Quest
     {
         [SerializeField] private Quest2ObjectiveTracker quest2Tracker;
 
-        public override string DeniedPrompt => string.Empty;
+        public override string DeniedPrompt => "Restore facility power first";
 
         public override bool CanAcquire(out string denialReason)
         {
@@ -21,9 +21,9 @@ namespace GameDevelopmentProject.Quest
                 return false;
             }
 
-            if (!quest2Tracker.HasReceivedRoleDenial)
+            if (!quest2Tracker.HasRepairedElectricalShort && !quest2Tracker.HasReceivedRoleDenial)
             {
-                denialReason = "Control Room role denial is required first.";
+                denialReason = "Facility power restoration is required first.";
                 return false;
             }
 

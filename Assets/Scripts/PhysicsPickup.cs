@@ -54,15 +54,26 @@ public class PhysicsPickup : MonoBehaviour, IPickupable
         }
 
         Grab(pickupController);
-
-        SetPhysicsValues(true);
     }
 
     public void Drop(PickUpController pickUpController)
     {
-        transform.parent = null;
+        if (transform.parent != null)
+        {
+            Transform holder = transform.parent;
+            transform.parent = null;
+            transform.position = holder.position + holder.forward * 0.45f;
+        }
+        else
+        {
+            transform.parent = null;
+        }
 
         SetPhysicsValues(false);
+        if (TryGetComponent(out GameDevelopmentProject.Animation.FloatingItemAnimation floatAnim))
+        {
+            floatAnim.CaptureBase();
+        }
         if (InventorySystem.current != null && referenceItem != null)
         {
             InventorySystem.current.Remove(referenceItem);

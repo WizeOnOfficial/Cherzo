@@ -62,17 +62,46 @@ namespace GameDevelopmentProject.Animation
 
         public void CloseDoor()
         {
-            if (!isOpen)
+            if (!isOpen || activeSlideCoroutine != null)
             {
                 return;
             }
 
-            if (activeSlideCoroutine != null)
+            if (IsPlayerObstructingDoorway())
             {
-                StopCoroutine(activeSlideCoroutine);
+                Debug.Log("[SlidingDoorController] Doorway obstructed by player; keeping door open.", this);
+                return;
             }
 
             activeSlideCoroutine = StartCoroutine(SlideRoutine(closedLocalPosition, false));
+        }
+
+        private bool IsPlayerObstructingDoorway()
+        {
+            if (!TryGetComponent(out Collider col)) return false;
+
+            Vector3 localDelta = closedLocalPosition - transform.localPosition;
+            Vector3 worldDelta = transform.parent != null
+                ? transform.parent.TransformVector(localDelta)
+                : localDelta;
+
+            Bounds targetBounds = col.bounds;
+            Collider[] hits = Physics.OverlapBox(
+                targetBounds.center + worldDelta,
+                targetBounds.extents * 0.9f,
+                Quaternion.identity,
+                ~0,
+                QueryTriggerInteraction.Ignore);
+
+            for (int i = 0; i < hits.Length; i++)
+            {
+                if (hits[i] != null && hits[i].GetComponentInParent<PlayerInputScript>() != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private IEnumerator SlideRoutine(Vector3 targetLocalPos, bool targetIsOpen)

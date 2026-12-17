@@ -26,7 +26,6 @@ public class PlayerHeadBobScript : MonoBehaviour
     void Update()
     {
         CheckForHeadbobTrigger();
-        Debug.Log("Horizontal Value: " + horizontalInput);
     }
 
     private void CheckForHeadbobTrigger()

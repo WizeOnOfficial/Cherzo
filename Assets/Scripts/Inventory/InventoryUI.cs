@@ -17,11 +17,15 @@ public class InventoryUI : MonoBehaviour
     public event System.Action<InventoryItemData> OnItemSelected;
     private bool m_isSubscribed = false;
     private bool isInventoryOpen;
+    private GameDevelopmentProject.Quest.VirtualTerminalUI cachedTerminal;
+    private GameDevelopmentProject.UI.GameplayHUDController cachedHud;
 
     private void Start()
     {
         inventoryUIAnimator = GetComponent<InventoryUIAnimator>();
-        inventoryCanvasGroup = m_inventoryPanel.GetComponent<CanvasGroup>();
+        inventoryCanvasGroup = m_inventoryPanel != null ? m_inventoryPanel.GetComponent<CanvasGroup>() : null;
+        cachedTerminal = FindFirstObjectByType<GameDevelopmentProject.Quest.VirtualTerminalUI>();
+        cachedHud = FindFirstObjectByType<GameDevelopmentProject.UI.GameplayHUDController>();
         
         if (m_contentContainer == null)
         {
@@ -32,7 +36,10 @@ public class InventoryUI : MonoBehaviour
         {
             m_inventoryPanel.SetActive(true);
             isInventoryOpen = false;
-            inventoryUIAnimator.InventoryInitialize(inventoryCanvasGroup);
+            if (inventoryUIAnimator != null && inventoryCanvasGroup != null)
+            {
+                inventoryUIAnimator.InventoryInitialize(inventoryCanvasGroup);
+            }
         }
 
         TrySubscribe();
@@ -49,8 +56,8 @@ public class InventoryUI : MonoBehaviour
             return;
         }
 
-        var terminal = FindFirstObjectByType<GameDevelopmentProject.Quest.VirtualTerminalUI>();
-        if (terminal != null && terminal.IsOpen)
+        if ((cachedTerminal != null && cachedTerminal.IsOpen) ||
+            (cachedHud != null && cachedHud.IsGameOver))
         {
             return;
         }
@@ -70,7 +77,10 @@ public class InventoryUI : MonoBehaviour
         if (newState)
         {
             OnUpdateInventory();
-            inventoryUIAnimator.InventoryFadeIn(inventoryCanvasGroup, fadeTime);
+            if (inventoryUIAnimator != null && inventoryCanvasGroup != null)
+            {
+                inventoryUIAnimator.InventoryFadeIn(inventoryCanvasGroup, fadeTime);
+            }
             OnInventoryOpened?.Invoke();
             isInventoryOpen = true;
         }
@@ -80,7 +90,10 @@ public class InventoryUI : MonoBehaviour
             {
                 EventSystem.current.SetSelectedGameObject(null);
             }
-            inventoryUIAnimator.InventoryFadeOut(inventoryCanvasGroup, fadeTime);
+            if (inventoryUIAnimator != null && inventoryCanvasGroup != null)
+            {
+                inventoryUIAnimator.InventoryFadeOut(inventoryCanvasGroup, fadeTime);
+            }
             OnInventoryClosed?.Invoke();
             isInventoryOpen = false;
         }

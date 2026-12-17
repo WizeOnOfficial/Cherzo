@@ -50,4 +50,13 @@ public class ItemSlotUIScript : MonoBehaviour
         OnItemSelected?.Invoke(m_item.Data);
     }
 
+    private void OnDestroy()
+    {
+        if (m_button != null)
+        {
+            m_button.onClick.RemoveListener(HandleClick);
+        }
+        OnItemSelected = null;
+    }
+
 }

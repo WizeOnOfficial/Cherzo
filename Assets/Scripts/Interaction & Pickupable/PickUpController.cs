@@ -10,6 +10,13 @@ public class PickUpController : MonoBehaviour
 
     IPickupable currentPickup;
     private bool isInventoryOpened;
+    private static readonly Vector3 DefaultHolderLocalPos = new Vector3(0.24f, -0.22f, 0.42f);
+    private const float MaxHeldItemExtent = 0.24f;
+    private const float WallCheckRadius = 0.10f;
+    private const float MinCameraDistance = 0.26f;
+    private Unity.Cinemachine.CinemachineCamera cachedPlayerCam;
+    private InteractionController cachedInteractionController;
+    private Vector3 currentHolderLocalPos = DefaultHolderLocalPos;
 
     public bool HasPickup => currentPickup != null;
     public IPickupable CurrentPickup => currentPickup;
@@ -47,7 +54,17 @@ public class PickUpController : MonoBehaviour
             inventoryUI = FindFirstObjectByType<InventoryUI>();
         }
 
+        cachedInteractionController = GetComponent<InteractionController>();
+        cachedPlayerCam = GetComponentInChildren<Unity.Cinemachine.CinemachineCamera>();
         EnsurePickupHolderMounted();
+    }
+
+    private void OnDestroy()
+    {
+        if (Instance == this)
+        {
+            Instance = null;
+        }
     }
 
     private void OnEnable()
@@ -80,12 +97,16 @@ public class PickUpController : MonoBehaviour
 
     public void EnsurePickupHolderMounted()
     {
-        var playerCam = GetComponentInChildren<Unity.Cinemachine.CinemachineCamera>();
-        if (playerCam != null)
+        if (cachedPlayerCam == null)
+        {
+            cachedPlayerCam = GetComponentInChildren<Unity.Cinemachine.CinemachineCamera>();
+        }
+
+        if (cachedPlayerCam != null)
         {
             if (pickupHolder == null)
             {
-                var existing = playerCam.transform.Find("Pickup Holder");
+                var existing = cachedPlayerCam.transform.Find("Pickup Holder");
                 if (existing != null)
                 {
                     pickupHolder = existing;
@@ -93,18 +114,19 @@ public class PickUpController : MonoBehaviour
                 else
                 {
                     var holderGo = new GameObject("Pickup Holder");
-                    holderGo.transform.SetParent(playerCam.transform, false);
-                    holderGo.transform.localPosition = new Vector3(0.25f, -0.3f, 0.65f);
-                    holderGo.transform.localRotation = Quaternion.identity;
+                    holderGo.transform.SetParent(cachedPlayerCam.transform, false);
                     pickupHolder = holderGo.transform;
                 }
             }
-            else if (pickupHolder.parent != playerCam.transform)
+            else if (pickupHolder.parent != cachedPlayerCam.transform)
             {
-                pickupHolder.SetParent(playerCam.transform, false);
-                pickupHolder.localPosition = new Vector3(0.25f, -0.3f, 0.65f);
-                pickupHolder.localRotation = Quaternion.identity;
+                pickupHolder.SetParent(cachedPlayerCam.transform, false);
             }
+
+            pickupHolder.localPosition = DefaultHolderLocalPos;
+            pickupHolder.localRotation = Quaternion.identity;
+            pickupHolder.localScale = Vector3.one;
+            currentHolderLocalPos = DefaultHolderLocalPos;
         }
     }
 
@@ -203,6 +225,87 @@ public class PickUpController : MonoBehaviour
 
         currentPickup = newPickup;
         currentPickup.SetPositionInParent(pickupHolder);
+        NormalizeHeldItemScale(currentPickup);
+    }
+
+    private static void NormalizeHeldItemScale(IPickupable pickupable)
+    {
+        if (pickupable is not Component comp || comp == null) return;
+
+        var renderers = comp.GetComponentsInChildren<Renderer>(true);
+        if (renderers == null || renderers.Length == 0) return;
+
+        Bounds combined = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+        {
+            combined.Encapsulate(renderers[i].bounds);
+        }
+
+        Vector3 size = combined.size;
+        float maxExtent = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+        if (maxExtent > MaxHeldItemExtent && maxExtent > 0.0001f)
+        {
+            comp.transform.localScale *= (MaxHeldItemExtent / maxExtent);
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (!HasPickup || pickupHolder == null || cachedPlayerCam == null)
+        {
+            return;
+        }
+
+        Transform camTf = cachedPlayerCam.transform;
+        Vector3 camPos = camTf.position;
+        Vector3 idealWorldPos = camTf.TransformPoint(DefaultHolderLocalPos);
+        Vector3 toIdeal = idealWorldPos - camPos;
+        float idealDist = toIdeal.magnitude;
+        if (idealDist < 0.01f)
+        {
+            return;
+        }
+
+        RaycastHit[] hits = Physics.SphereCastAll(
+            camPos,
+            WallCheckRadius,
+            toIdeal / idealDist,
+            idealDist + 0.08f,
+            ~0,
+            QueryTriggerInteraction.Ignore);
+
+        float nearestHit = float.PositiveInfinity;
+        if (hits != null)
+        {
+            for (int i = 0; i < hits.Length; i++)
+            {
+                Collider col = hits[i].collider;
+                if (col == null || col.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+
+                if (hits[i].distance < nearestHit)
+                {
+                    nearestHit = hits[i].distance;
+                }
+            }
+        }
+
+        Vector3 targetLocalPos = DefaultHolderLocalPos;
+        if (nearestHit < idealDist + 0.08f)
+        {
+            float allowedWorldDist = Mathf.Max(MinCameraDistance, nearestHit - 0.12f);
+            float ratio = Mathf.Clamp01(allowedWorldDist / idealDist);
+            targetLocalPos = DefaultHolderLocalPos * ratio;
+            if (nearestHit < 0.30f)
+            {
+                targetLocalPos.y -= Mathf.Lerp(0f, 0.10f, 1f - Mathf.Clamp01((nearestHit - 0.15f) / 0.15f));
+            }
+        }
+
+        currentHolderLocalPos = Vector3.Lerp(currentHolderLocalPos, targetLocalPos, Mathf.Clamp01(Time.deltaTime * 22f));
+        pickupHolder.localPosition = currentHolderLocalPos;
     }
 
     void Update()
@@ -213,8 +316,20 @@ public class PickUpController : MonoBehaviour
 
     void CheckDropInput()
     {
+        if (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
+        {
+            return;
+        }
+
         if (Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame && HasPickup && !isInventoryOpened)
         {
+            if (IsQuestItem(GetHeldItemData()) ||
+                (currentPickup is Component pickupComp && pickupComp.GetComponent<GameDevelopmentProject.Quest.InventoryPickupAcquisition>() != null))
+            {
+                Unequip();
+                return;
+            }
+
             currentPickup.Drop(this);
             currentPickup = null;
         }
@@ -222,9 +337,31 @@ public class PickUpController : MonoBehaviour
 
     void CheckUsePickupInput()
     {
+        if (Cursor.lockState != CursorLockMode.Locked || Cursor.visible)
+        {
+            return;
+        }
+
+        if (cachedInteractionController != null && cachedInteractionController.HasTarget)
+        {
+            return;
+        }
+
         if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame && HasPickup && !isInventoryOpened)
         {
             currentPickup.Use();  
         }
+    }
+
+    private static bool IsQuestItem(InventoryItemData itemData)
+    {
+        if (itemData == null || string.IsNullOrEmpty(itemData.id))
+        {
+            return false;
+        }
+
+        return itemData.id == GameDevelopmentProject.Quest.QuestGameplayIds.IdCardItem ||
+               itemData.id == GameDevelopmentProject.Quest.QuestGameplayIds.ExternalFuseItem ||
+               itemData.id == GameDevelopmentProject.Quest.QuestGameplayIds.GuideItem;
     }
 }

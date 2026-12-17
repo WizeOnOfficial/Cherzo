@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GameDevelopmentProject.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -7,29 +8,20 @@ namespace GameDevelopmentProject.Quest.Uas
     [DisallowMultipleComponent]
     public sealed class UasRecoveryPanel : MonoBehaviour
     {
-        private enum TerminalPage { Dashboard, Logs, BackupManager, Diagnostics }
-
         [SerializeField] private UasProgression progression;
         [SerializeField] private InventoryUI inventory;
         [SerializeField] private UasRescueController rescue;
 
-        private static readonly Color Background = new Color(0.044f, 0.082f, 0.095f);
-        private static readonly Color Surface = new Color(0.072f, 0.139f, 0.16f);
-        private static readonly Color Accent = new Color(0.47f, 0.92f, 0.88f);
-        private static readonly Color Foreground = new Color(0.91f, 0.96f, 0.96f);
-        private static readonly Color Muted = new Color(0.65f, 0.75f, 0.77f);
-        private static readonly Color Warning = new Color(1f, 0.70f, 0.36f);
-
         private bool isOpen;
         private UasStation station;
-        private TerminalPage terminalPage;
+        private UasTerminalTab terminalTab;
         private UasBackupId? selectedBackup;
         private readonly List<UasQuestItem> selectedSamples = new List<UasQuestItem>(3);
         private bool showingNotebook;
         private UasRescueOverlay rescueOverlay;
-        private string feedback;
+        private string feedback = string.Empty;
         private bool feedbackIsWarning;
-        private System.Action pendingAction;
+
         private InteractionController interaction;
         private PlayerInputScript player;
         private PickUpController pickup;
@@ -40,27 +32,76 @@ namespace GameDevelopmentProject.Quest.Uas
         private CursorLockMode previousCursorLock;
         private bool previousCursorVisibility;
         private float previousTimeScale;
-        private GUIStyle titleStyle;
-        private GUIStyle headingStyle;
-        private GUIStyle bodyStyle;
-        private GUIStyle subtleStyle;
-        private GUIStyle feedbackStyle;
-        private GUIStyle buttonStyle;
+
+        private VirtualTerminalUI cachedTerminal;
+        private GameplayHUDController cachedHud;
+        private InteractionController cachedInteraction;
+        private UasPanelUiBuilder uiBuilder;
+        private bool isTransitioningScene;
+
+        // Raka narrative trigger & Q1 45s / 90s progressive hint tracking
+        private bool shownContradictionSubtitle;
+        private UasPhase lastTrackedPhase;
+        private UasEvidence lastTrackedEvidence;
+        private float q1StallTimer;
+        private bool shownHint45;
+        private bool shownHint90;
 
         internal int ActiveModules => progression != null ? progression.ActiveModules : 0;
-        internal bool IsOpen => isOpen;
+        public bool IsOpen => isOpen;
         internal bool InventoryIsOpen => inventory != null && inventory.IsInventoryOpen;
 
         private void Awake()
         {
-            if (progression != null && inventory != null && rescue != null) return;
+            cachedTerminal = FindFirstObjectByType<VirtualTerminalUI>();
+            cachedHud = FindFirstObjectByType<GameplayHUDController>();
+            cachedInteraction = FindFirstObjectByType<InteractionController>();
+            if (progression != null && inventory != null && rescue != null)
+            {
+                EnsureUiBuilder();
+                lastTrackedPhase = progression.Phase;
+                lastTrackedEvidence = progression.Evidence;
+                return;
+            }
+
             Debug.LogError("UAS panel requires progression, rescue and inventory UI references.", this);
             enabled = false;
+        }
+
+        private void OnDestroy()
+        {
+            uiBuilder?.DestroyTweens();
+        }
+
+        private void EnsureUiBuilder()
+        {
+            if (uiBuilder != null) return;
+
+            var actions = new UasPanelActions
+            {
+                CloseRequested = () => { if (CanDismiss) Close(); },
+                SelectTerminalTab = HandleSelectTerminalTab,
+                SelectBackup = HandleSelectBackup,
+                ExecuteBackup = HandleExecuteBackup,
+                RunDiagnostics = HandleRunDiagnostics,
+                ActivateModule = HandleActivateModule,
+                ResetModules = HandleResetModules,
+                ToggleNotebookFromSynth = HandleToggleNotebookFromSynth,
+                ToggleSample = HandleToggleSample,
+                ClearSamples = HandleClearSamples,
+                ExecuteSynthesis = HandleExecuteSynthesis,
+                RetryRescue = () => rescue?.Retry(),
+                RestartRun = TriggerRestart,
+                ReturnToMainMenu = TriggerMainMenu
+            };
+            uiBuilder = new UasPanelUiBuilder(actions);
         }
 
         internal bool CanOpen(UasStation requestedStation)
         {
             if (!isActiveAndEnabled || isOpen || progression == null || !progression.isActiveAndEnabled) return false;
+            if (InventoryIsOpen || (cachedTerminal != null && cachedTerminal.IsOpen) || (cachedHud != null && cachedHud.IsGameOver))
+                return false;
 
             return requestedStation switch
             {
@@ -76,12 +117,17 @@ namespace GameDevelopmentProject.Quest.Uas
         {
             if (!CanOpen(requestedStation) || Cursor.lockState != CursorLockMode.Locked || !CaptureInput(source)) return;
 
+            EnsureUiBuilder();
             station = requestedStation;
             showingNotebook = false;
+
             switch (station)
             {
                 case UasStation.Terminal:
-                    SelectTerminalPage(progression.Phase == UasPhase.Diagnostics ? TerminalPage.Diagnostics : TerminalPage.Dashboard);
+                    terminalTab = progression.Phase == UasPhase.Diagnostics
+                        ? UasTerminalTab.Diagnostics
+                        : UasTerminalTab.Dashboard;
+                    if (terminalTab == UasTerminalTab.Dashboard) progression.Inspect(UasEvidence.Dashboard);
                     break;
                 case UasStation.RecoveryManual: progression.Inspect(UasEvidence.RecoveryManual); break;
                 case UasStation.Gauge: progression.Inspect(UasEvidence.Gauge); break;
@@ -89,56 +135,120 @@ namespace GameDevelopmentProject.Quest.Uas
                 case UasStation.Report: progression.InspectReport(); break;
                 case UasStation.ResearchNotebook: progression.InspectNotebook(); break;
             }
+
+            CheckContradictionSubtitle();
+            SyncQ1ProgressTracker();
+            RefreshModal(animateOpen: true);
         }
 
         internal bool OpenRescueOverlay(UasRescueOverlay overlay, InteractionController source)
         {
-            if (rescueOverlay == UasRescueOverlay.None)
+            EnsureUiBuilder();
+            bool freshOpen = rescueOverlay == UasRescueOverlay.None;
+            if (freshOpen)
             {
                 if (isOpen || !CaptureInput(source)) return false;
                 previousTimeScale = Time.timeScale;
                 Time.timeScale = 0f;
             }
+
             rescueOverlay = overlay;
+            uiBuilder.RenderRescueOverlay(rescueOverlay, CanDismiss, feedback, feedbackIsWarning, animateOpen: freshOpen);
             return true;
         }
 
         internal void CloseRescueOverlay() => Close();
 
-        private bool CaptureInput(InteractionController source)
+        public bool TogglePause()
         {
-            if (source == null) return false;
-
-            PlayerInputScript playerSource = source.GetComponentInParent<PlayerInputScript>();
-            PickUpController pickupSource = source.GetComponentInParent<PickUpController>();
-            if (playerSource == null || pickupSource == null)
+            if (isOpen && rescueOverlay == UasRescueOverlay.Pause)
             {
-                Debug.LogWarning("UAS station could not locate the interacting player's input components.", source);
-                return false;
+                Close();
+                return true;
+            }
+            return RequestPause();
+        }
+
+        public bool RequestPause()
+        {
+            if (!isActiveAndEnabled || isOpen || InventoryIsOpen) return false;
+            if ((cachedTerminal != null && cachedTerminal.IsOpen) || (cachedHud != null && cachedHud.IsGameOver)) return false;
+            if (progression != null && progression.Phase >= UasPhase.Ending) return false;
+
+            if (rescue != null && rescue.IsEncounterActive)
+            {
+                rescue.TryPause();
+                return isOpen;
             }
 
-            interaction = source;
+            if (cachedInteraction == null) cachedInteraction = FindFirstObjectByType<InteractionController>();
+            return OpenRescueOverlay(UasRescueOverlay.Pause, cachedInteraction);
+        }
+
+        private bool CaptureInput(InteractionController source)
+        {
+            InteractionController resolvedInteraction = source != null ? source : FindFirstObjectByType<InteractionController>();
+            PlayerInputScript playerSource = (resolvedInteraction != null ? resolvedInteraction.GetComponentInParent<PlayerInputScript>() : null)
+                ?? FindFirstObjectByType<PlayerInputScript>();
+            PickUpController pickupSource = (resolvedInteraction != null ? resolvedInteraction.GetComponentInParent<PickUpController>() : null)
+                ?? FindFirstObjectByType<PickUpController>();
+
+            interaction = resolvedInteraction;
             player = playerSource;
             pickup = pickupSource;
-            interactionWasEnabled = interaction.enabled;
-            playerWasEnabled = player.enabled;
-            pickupWasEnabled = pickup.enabled;
-            inventoryWasEnabled = inventory.enabled;
+
+            if (interaction != null)
+            {
+                interactionWasEnabled = interaction.enabled;
+                interaction.ClearInteractionText();
+                interaction.enabled = false;
+            }
+            else
+            {
+                interactionWasEnabled = false;
+            }
+
+            if (player != null)
+            {
+                playerWasEnabled = player.enabled;
+                player.ClearMovementState();
+                player.enabled = false;
+                if (player.TryGetComponent(out Rigidbody body))
+                {
+                    Vector3 velocity = body.linearVelocity;
+                    body.linearVelocity = new Vector3(0f, velocity.y, 0f);
+                }
+            }
+            else
+            {
+                playerWasEnabled = false;
+            }
+
+            if (pickup != null)
+            {
+                pickupWasEnabled = pickup.enabled;
+                pickup.enabled = false;
+            }
+            else
+            {
+                pickupWasEnabled = false;
+            }
+
+            if (inventory != null)
+            {
+                inventoryWasEnabled = inventory.enabled;
+                inventory.enabled = false;
+            }
+            else
+            {
+                inventoryWasEnabled = false;
+            }
+
             previousCursorLock = Cursor.lockState;
             previousCursorVisibility = Cursor.visible;
             isOpen = true;
             feedback = string.Empty;
-
-            interaction.ClearInteractionText();
-            interaction.enabled = false;
-            player.enabled = false;
-            pickup.enabled = false;
-            inventory.enabled = false;
-            if (player.TryGetComponent(out Rigidbody body))
-            {
-                Vector3 velocity = body.linearVelocity;
-                body.linearVelocity = new Vector3(0f, velocity.y, 0f);
-            }
+            feedbackIsWarning = false;
 
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
@@ -147,26 +257,64 @@ namespace GameDevelopmentProject.Quest.Uas
 
         private void Update()
         {
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                if (!isOpen) rescue.TryPause();
-                else if (CanDismiss) Close();
-                return;
-            }
-            if (!isOpen) return;
+            bool escapePressed = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+            bool pauseKeyPressed = Keyboard.current != null && Keyboard.current.pKey.wasPressedThisFrame;
+#if ENABLE_LEGACY_INPUT_MANAGER
+            escapePressed |= Input.GetKeyDown(KeyCode.Escape);
+            pauseKeyPressed |= Input.GetKeyDown(KeyCode.P);
+#endif
 
-            System.Action action = pendingAction;
-            pendingAction = null;
-            action?.Invoke();
+            if (!isOpen)
+            {
+                if (InventoryIsOpen && escapePressed)
+                {
+                    inventory.ToggleInventory();
+                    return;
+                }
+
+                if (escapePressed || pauseKeyPressed)
+                {
+                    RequestPause();
+                    return;
+                }
+            }
+            else
+            {
+                if ((escapePressed && CanDismiss) || (pauseKeyPressed && rescueOverlay == UasRescueOverlay.Pause))
+                {
+                    Close();
+                    return;
+                }
+            }
+
+            uiBuilder?.UpdateRescueHud(
+                rescue != null && rescue.IsEncounterActive && !isOpen,
+                rescue != null ? rescue.TimeRemaining : 0f,
+                rescue != null ? rescue.Status : string.Empty);
+
+            UpdateQ1ProgressiveHints();
         }
 
-        private void OnDisable() => Close();
+        private void OnDisable()
+        {
+            if (isTransitioningScene)
+            {
+                isOpen = false;
+                Time.timeScale = 1f;
+                rescueOverlay = UasRescueOverlay.None;
+                uiBuilder?.HideModal(animate: false);
+                return;
+            }
+            Close();
+        }
 
         private void Close()
         {
             if (!isOpen) return;
             isOpen = false;
-            pendingAction = null;
+
+            uiBuilder?.HideModal(animate: gameObject.activeInHierarchy && !isTransitioningScene);
+
             if (rescueOverlay != UasRescueOverlay.None)
             {
                 Time.timeScale = previousTimeScale;
@@ -174,7 +322,11 @@ namespace GameDevelopmentProject.Quest.Uas
             }
 
             if (inventory != null) inventory.enabled = inventoryWasEnabled;
-            if (player != null) player.enabled = playerWasEnabled;
+            if (player != null)
+            {
+                player.ClearMovementState();
+                player.enabled = playerWasEnabled;
+            }
             if (pickup != null) pickup.enabled = pickupWasEnabled;
             if (interaction != null)
             {
@@ -182,175 +334,72 @@ namespace GameDevelopmentProject.Quest.Uas
                 interaction.enabled = interactionWasEnabled;
             }
 
-            Cursor.lockState = previousCursorLock;
-            Cursor.visible = previousCursorVisibility;
+            if (!isTransitioningScene && (cachedHud == null || !cachedHud.IsGameOver))
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+            else
+            {
+                Cursor.lockState = previousCursorLock;
+                Cursor.visible = previousCursorVisibility;
+            }
         }
 
         private bool CanDismiss => rescueOverlay == UasRescueOverlay.None || rescueOverlay == UasRescueOverlay.Pause;
 
-        private void SelectTerminalPage(TerminalPage page)
+        private void RefreshModal(bool animateOpen = false)
         {
-            terminalPage = page;
-            feedback = string.Empty;
-            if (page == TerminalPage.Dashboard) progression.Inspect(UasEvidence.Dashboard);
-            if (page == TerminalPage.Logs) progression.Inspect(UasEvidence.Logs);
-        }
+            if (!isOpen || uiBuilder == null) return;
 
-        private void OnGUI()
-        {
-            EnsureStyles();
-            if (!isOpen)
+            if (rescueOverlay != UasRescueOverlay.None)
             {
-                if (rescue != null && rescue.IsEncounterActive) DrawRescueHud();
+                uiBuilder.RenderRescueOverlay(rescueOverlay, CanDismiss, feedback, feedbackIsWarning, animateOpen);
                 return;
             }
 
-            int previousDepth = GUI.depth;
-            GUI.depth = -20;
-            Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0.015f, 0.032f, 0.038f, 0.80f));
-            const float width = 820f;
-            const float height = 558f;
-            float scale = Mathf.Min(1.35f, Mathf.Min((Screen.width - 32f) / width, (Screen.height - 32f) / height));
-            Matrix4x4 previousMatrix = GUI.matrix;
-            GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width - width * scale) / 2f,
-                (Screen.height - height * scale) / 2f, 0f), Quaternion.identity, new Vector3(scale, scale, 1f));
-
-            Fill(new Rect(0, 0, width, height), Background);
-            Fill(new Rect(0, 0, width, 3), Accent);
-            Fill(new Rect(0, 3, width, 82), Surface);
-            string location = rescueOverlay != UasRescueOverlay.None ? "RESCUE OPERATION" :
-                station is UasStation.ResearchNotebook or UasStation.Synthesizer ? "LABORATORY TESTING" : "CONTROL ROOM";
-            GUI.Label(new Rect(28, 15, 640, 26), "CHERZO  /  " + location, subtleStyle);
-            GUI.Label(new Rect(28, 37, 640, 37), rescueOverlay == UasRescueOverlay.None ? StationTitle() : RescueTitle(), titleStyle);
-            bool closeRequested = CanDismiss && GUI.Button(new Rect(width - 151, 25, 123, 40), "Close  [Esc]", buttonStyle);
-
-            GUILayout.BeginArea(new Rect(28, 104, width - 56, 384));
-            if (rescueOverlay == UasRescueOverlay.None) DrawStation();
-            else DrawRescueOverlay();
-            GUILayout.EndArea();
-
-            Fill(new Rect(0, 494, width, 64), Surface);
-            feedbackStyle.normal.textColor = feedbackIsWarning ? Warning : Accent;
-            GUI.Label(new Rect(28, 503, width - 56, 42), feedback ?? string.Empty, feedbackStyle);
-            GUI.matrix = previousMatrix;
-            GUI.depth = previousDepth;
-
-            if (closeRequested) Close();
+            uiBuilder.RenderStation(
+                station,
+                terminalTab,
+                selectedBackup,
+                selectedSamples,
+                showingNotebook,
+                progression,
+                feedback,
+                feedbackIsWarning,
+                animateOpen);
         }
 
-        private string StationTitle() => station switch
+        private void HandleSelectTerminalTab(UasTerminalTab tab)
         {
-            UasStation.Terminal => "HYDRA Recovery Terminal",
-            UasStation.RecoveryManual => "IT Recovery Manual",
-            UasStation.Gauge => "Physical Pressure Gauge",
-            UasStation.MachineryManual => "Machinery Manual",
-            UasStation.MachineryPanel => "Machinery Control Panel",
-            UasStation.Report => "Emergency Research Report",
-            UasStation.ResearchNotebook => "Research Notebook",
-            UasStation.Synthesizer => "Laboratory Synthesizer",
-            _ => string.Empty
-        };
-
-        private void DrawStation()
-        {
-            switch (station)
-            {
-                case UasStation.Terminal: DrawTerminal(); break;
-                case UasStation.RecoveryManual:
-                    Section("Backup acceptance criteria", "Integrity must be VERIFIED. The hardware profile must be CURRENT. Physical validation must have PASSED.",
-                        "A newer release or a passed simulation can still be unsuitable. Compare the dashboard with the physical gauge; check logs for the last successful sync.");
-                    break;
-                case UasStation.Gauge:
-                    Section("Actual pressure  /  " + progression.Pressure, "This local instrument reads directly from the facility. It does not depend on the dashboard sync.",
-                        progression.Pressure == "CRITICAL" ? "The controller can be online while facility pressure remains unsafe." : "Recheck the reading as machinery modules come online.");
-                    break;
-                case UasStation.MachineryManual:
-                    Section("Module dependencies", "M-01 can start on its own.\nM-02 requires M-01 active.\nM-03 requires M-02 active.",
-                        "A dependency fault clears the current sequence. The laboratory interlock releases when all three modules are active.");
-                    break;
-                case UasStation.MachineryPanel: DrawMachineryPanel(); break;
-                case UasStation.Report:
-                    Section("Dr. Laras  /  BR-7 exposure", "Counteragent: Chelator-X\nLocation: Laboratory Testing\nStatus: Not synthesized",
-                        "Use the research notebook in Laboratory Testing to prepare Laras's counteragent.");
-                    break;
-                case UasStation.ResearchNotebook: DrawNotebook(); break;
-                case UasStation.Synthesizer: DrawSynthesizer(); break;
-            }
+            terminalTab = tab;
+            feedback = string.Empty;
+            feedbackIsWarning = false;
+            if (tab == UasTerminalTab.Dashboard) progression.Inspect(UasEvidence.Dashboard);
+            if (tab == UasTerminalTab.Logs) progression.Inspect(UasEvidence.Logs);
+            CheckContradictionSubtitle();
+            SyncQ1ProgressTracker();
+            RefreshModal(false);
         }
 
-        private void DrawTerminal()
+        private void HandleSelectBackup(UasBackupId id)
         {
-            GUILayout.BeginHorizontal();
-            DrawTab(TerminalPage.Dashboard, "Dashboard");
-            DrawTab(TerminalPage.Logs, "System Logs");
-            DrawTab(TerminalPage.BackupManager, "Backup Manager");
-            DrawTab(TerminalPage.Diagnostics, "Diagnostics");
-            GUILayout.EndHorizontal();
-            GUILayout.Space(18f);
-
-            switch (terminalPage)
-            {
-                case TerminalPage.Dashboard:
-                    bool recovered = (int)progression.Phase >= (int)UasPhase.Machinery;
-                    Section(recovered ? "LIVE PRESSURE  /  " + progression.Pressure : "DASHBOARD  /  NORMAL (CACHED)",
-                        recovered ? "Controller responsive. Sensor sync restored." : "Last sync failed. The displayed status comes from a cached reading.",
-                        recovered ? "Use the physical gauge to confirm the facility reading." : "Compare this status with the physical pressure gauge in the Control Room.");
-                    break;
-                case TerminalPage.Logs:
-                    Section("System event log", "22:40    v1.8 operational\n22:50    v1.9 testing incomplete\n23:00    v2.0 deployed\n23:01    Controller failure\n23:02    Sensor sync failed");
-                    break;
-                case TerminalPage.BackupManager: DrawBackups(); break;
-                case TerminalPage.Diagnostics: DrawDiagnostics(); break;
-            }
+            selectedBackup = id;
+            feedback = string.Empty;
+            feedbackIsWarning = false;
+            RefreshModal(false);
         }
 
-        private void DrawTab(TerminalPage page, string label)
+        private void HandleExecuteBackup()
         {
-            Color previousColor = GUI.backgroundColor;
-            if (terminalPage == page) GUI.backgroundColor = Accent;
-            if (GUILayout.Button(label, buttonStyle, GUILayout.Height(39)) && terminalPage != page)
-            {
-                pendingAction = () => SelectTerminalPage(page);
-            }
-            GUI.backgroundColor = previousColor;
-        }
+            if (!selectedBackup.HasValue) return;
 
-        private void DrawBackups()
-        {
-            GUILayout.Label("Choose a recovery record", headingStyle);
-            foreach (UasBackupRecord backup in UasRunState.Backups)
-            {
-                bool selected = selectedBackup == backup.Id;
-                string hardware = backup.CurrentHardware ? "Current" : "Legacy";
-                string record = $"{(selected ? "Selected" : "Select")} {backup.Version}    /    Verified    /    {hardware} hardware    /    {backup.ValidationLabel}";
-                if (GUILayout.Button(record, buttonStyle, GUILayout.Height(33)))
-                {
-                    selectedBackup = backup.Id;
-                    feedback = string.Empty;
-                }
-            }
-
-            GUILayout.Space(9f);
-            bool hasEvidence = progression.Evidence == UasEvidence.All;
-            if (!hasEvidence) GUILayout.Label("Still to inspect: " + MissingEvidence(), subtleStyle);
-
-            bool previousEnabled = GUI.enabled;
-            GUI.enabled = progression.Phase == UasPhase.Evidence && hasEvidence && selectedBackup.HasValue;
-            if (GUILayout.Button("Execute recovery", buttonStyle, GUILayout.Height(38)) && selectedBackup.HasValue)
-            {
-                UasBackupId backup = selectedBackup.Value;
-                pendingAction = () => ExecuteBackup(backup);
-            }
-            GUI.enabled = previousEnabled;
-        }
-
-        private void ExecuteBackup(UasBackupId backup)
-        {
-            switch (progression.ExecuteBackup(backup))
+            switch (progression.ExecuteBackup(selectedBackup.Value))
             {
                 case UasBackupResult.Accepted:
-                    SelectTerminalPage(TerminalPage.Diagnostics);
+                    terminalTab = UasTerminalTab.Diagnostics;
                     SetFeedback("Recovery completed. Run diagnostics to verify the result.");
+                    SyncQ1ProgressTracker();
                     break;
                 case UasBackupResult.IncompatibleHardware:
                     SetFeedback("Hardware profile incompatible. Select a different record.", true);
@@ -359,244 +408,230 @@ namespace GameDevelopmentProject.Quest.Uas
                     SetFeedback("Physical validation incomplete. Select a different record.", true);
                     break;
             }
+
+            RefreshModal(false);
+            uiBuilder?.ShowFeedbackPunch(feedbackIsWarning);
         }
 
-        private string MissingEvidence()
+        private void HandleRunDiagnostics()
         {
-            var missing = new System.Collections.Generic.List<string>(4);
-            UasEvidence evidence = progression.Evidence;
-            if ((evidence & UasEvidence.Dashboard) == 0) missing.Add("Dashboard");
-            if ((evidence & UasEvidence.Logs) == 0) missing.Add("System Logs");
-            if ((evidence & UasEvidence.RecoveryManual) == 0) missing.Add("Recovery Manual");
-            if ((evidence & UasEvidence.Gauge) == 0) missing.Add("Pressure Gauge");
-            return string.Join(", ", missing);
-        }
-
-        private void DrawDiagnostics()
-        {
-            if ((int)progression.Phase >= (int)UasPhase.Machinery)
+            if (progression.RunDiagnostics())
             {
-                string labStatus = progression.FacilityStabilized ? "RELEASED" : "LOCKED";
-                Section("Diagnostics verified", $"Controller responsive\nSensor sync restored\nPhysical pressure: {progression.Pressure}\nLaboratory interlock: {labStatus}");
-                return;
+                SetFeedback("Controller recovered. Read the Machinery Manual to stabilize pressure.");
+                SyncQ1ProgressTracker();
+                RefreshModal(false);
+                uiBuilder?.ShowFeedbackPunch(false);
             }
-
-            bool canRun = progression.Phase == UasPhase.Diagnostics;
-            Section(canRun ? "Ready to verify" : "Diagnostics unavailable", canRun
-                ? "Verify the controller, sensor sync, facility pressure, and laboratory interlock."
-                : "Restore a validated backup before running diagnostics.");
-            bool previousEnabled = GUI.enabled;
-            GUI.enabled = canRun;
-            if (GUILayout.Button("Run diagnostics", buttonStyle, GUILayout.Height(38)))
-            {
-                pendingAction = () =>
-                {
-                    if (progression.RunDiagnostics()) SetFeedback("Controller recovered. Read the Machinery Manual to stabilize pressure.");
-                };
-            }
-            GUI.enabled = previousEnabled;
         }
 
-        private void DrawMachineryPanel()
+        private void HandleActivateModule(UasModule module)
         {
-            bool completed = progression.FacilityStabilized;
-            Section(completed ? "Facility stabilized" : "Module status", $"{progression.ActiveModules}/3 active  /  Pressure: {progression.Pressure}",
-                completed ? "Laboratory interlock released." : progression.MachineryManualRead
-                    ? "Activate the modules according to their dependencies."
-                    : "Read the Machinery Manual to enable the controls.");
-
-            bool previousEnabled = GUI.enabled;
-            GUI.enabled = !completed && progression.MachineryManualRead;
-            GUILayout.BeginHorizontal();
-            DrawModule(UasModule.M02, "M-02");
-            DrawModule(UasModule.M03, "M-03");
-            DrawModule(UasModule.M01, "M-01");
-            GUILayout.EndHorizontal();
-            GUILayout.Space(10f);
-            GUI.enabled &= progression.ActiveModules > 0 && progression.Phase == UasPhase.Machinery;
-            if (GUILayout.Button("Reset modules", buttonStyle, GUILayout.Height(38)))
+            string label = module switch
             {
-                progression.ResetModules();
-                SetFeedback("Module sequence cleared.");
-            }
-            GUI.enabled = previousEnabled;
-        }
-
-        private void DrawModule(UasModule module, string label)
-        {
-            bool active = (int)module <= progression.ActiveModules;
-            if (!GUILayout.Button($"{label}   /   {(active ? "ACTIVE" : "STANDBY")}", buttonStyle, GUILayout.Height(52))) return;
+                UasModule.M01 => "M-01",
+                UasModule.M02 => "M-02",
+                UasModule.M03 => "M-03",
+                _ => string.Empty
+            };
 
             switch (progression.ActivateModule(module))
             {
-                case UasModuleResult.Duplicate: SetFeedback(label + " is already active."); break;
-                case UasModuleResult.Reset: SetFeedback("Incorrect module dependency. Review the Machinery Manual.", true); break;
-                case UasModuleResult.Activated: SetFeedback(label + " active."); break;
-                case UasModuleResult.Stabilized: SetFeedback("Pressure stable. Laboratory interlock released."); break;
+                case UasModuleResult.Duplicate:
+                    SetFeedback(label + " is already active.");
+                    break;
+                case UasModuleResult.Reset:
+                    SetFeedback("Incorrect module dependency. Review the Machinery Manual.", true);
+                    break;
+                case UasModuleResult.Activated:
+                    SetFeedback(label + " active.");
+                    break;
+                case UasModuleResult.Stabilized:
+                    SetFeedback("Pressure stable. Laboratory interlock released.");
+                    break;
             }
+
+            RefreshModal(false);
+            if (feedbackIsWarning) uiBuilder?.ShowFeedbackPunch(true);
         }
 
-        private void Section(string heading, string body, string detail = null)
+        private void HandleResetModules()
         {
-            GUILayout.Label(heading, headingStyle);
-            GUILayout.Space(10f);
-            GUILayout.Label(body, bodyStyle);
-            GUILayout.Space(14f);
-            if (!string.IsNullOrEmpty(detail)) GUILayout.Label(detail, subtleStyle);
-            GUILayout.Space(12f);
+            progression.ResetModules();
+            SetFeedback("Module sequence cleared.");
+            RefreshModal(false);
         }
 
-        private void SetFeedback(string message, bool warning = false)
+        private void HandleToggleNotebookFromSynth(bool show)
         {
-            feedback = message;
-            feedbackIsWarning = warning;
+            showingNotebook = show;
+            RefreshModal(false);
         }
 
-        private void DrawNotebook()
+        private void HandleToggleSample(UasQuestItem item)
         {
-            Section("Formula CX-ACE  /  BR-7 counteragent",
-                "CX-A   Base component\nCX-C   Neutralization component\nCX-E   Stabilizer",
-                "Select these three research samples in any order. Retrieve the separate Delivery Device from the lab cabinet.");
-        }
-
-        private void DrawSynthesizer()
-        {
-            if (showingNotebook)
+            if (selectedSamples.Remove(item))
             {
-                DrawNotebook();
-                if (GUILayout.Button("Back to synthesizer", buttonStyle, GUILayout.Height(38))) pendingAction = () => showingNotebook = false;
+                SetFeedback(string.Empty);
+                RefreshModal(false);
                 return;
             }
 
-            if (progression.AntidoteCrafted)
-            {
-                Section("Synthesis complete", progression.HasItem(UasQuestItem.Antidote) ? "Chelator-X has been collected. Return to Laras when the Delivery Device is ready." :
-                    "Collect Chelator-X from the output tray. The Delivery Device is stored separately.");
-                return;
-            }
-
-            GUILayout.Label("Chelator-X  /  Select three unique samples", headingStyle);
-            GUILayout.BeginHorizontal();
-            for (int i = 0; i < 3; i++)
-                GUILayout.Label(i < selectedSamples.Count ? UasQuestItems.Label(selectedSamples[i]) : "Empty slot", subtleStyle, GUILayout.Height(32));
-            GUILayout.EndHorizontal();
-
-            for (int row = 0; row < 2; row++)
-            {
-                GUILayout.BeginHorizontal();
-                for (int column = 0; column < 3; column++)
-                {
-                    UasQuestItem item = UasQuestItems.Samples[row * 3 + column];
-                    bool hasItem = progression.HasItem(item);
-                    bool wasEnabled = GUI.enabled;
-                    GUI.enabled = hasItem && progression.NotebookRead;
-                    string status = selectedSamples.Contains(item) ? " / Selected" : hasItem ? "" : " / Missing";
-                    if (GUILayout.Button(UasQuestItems.Label(item) + status, buttonStyle, GUILayout.Height(38)))
-                        pendingAction = () => ToggleSample(item);
-                    GUI.enabled = wasEnabled;
-                }
-                GUILayout.EndHorizontal();
-            }
-
-            if (!progression.NotebookRead) GUILayout.Label("Read the Research Notebook at the lab station to unlock synthesis.", subtleStyle);
-            GUILayout.Space(15f);
-            GUILayout.BeginHorizontal();
-            bool previousEnabled = GUI.enabled;
-            GUI.enabled = progression.NotebookRead;
-            if (GUILayout.Button("View notebook", buttonStyle, GUILayout.Height(40))) pendingAction = () => showingNotebook = true;
-            GUI.enabled = selectedSamples.Count > 0;
-            if (GUILayout.Button("Clear materials", buttonStyle, GUILayout.Height(40))) pendingAction = selectedSamples.Clear;
-            GUI.enabled = progression.NotebookRead && selectedSamples.Count == 3;
-            if (GUILayout.Button("Synthesize antidote", buttonStyle, GUILayout.Height(40))) pendingAction = ExecuteSynthesis;
-            GUI.enabled = previousEnabled;
-            GUILayout.EndHorizontal();
-        }
-
-        private void ToggleSample(UasQuestItem item)
-        {
-            if (selectedSamples.Remove(item)) return;
             if (selectedSamples.Count == 3)
             {
                 SetFeedback("Remove a material first.", true);
+                RefreshModal(false);
+                uiBuilder?.ShowFeedbackPunch(true);
                 return;
             }
+
             selectedSamples.Add(item);
             SetFeedback(string.Empty);
+            RefreshModal(false);
         }
 
-        private void ExecuteSynthesis()
+        private void HandleClearSamples()
+        {
+            selectedSamples.Clear();
+            SetFeedback(string.Empty);
+            RefreshModal(false);
+        }
+
+        private void HandleExecuteSynthesis()
         {
             UasSynthesisResult result = progression.Synthesize(selectedSamples);
             if (result == UasSynthesisResult.Crafted)
             {
                 selectedSamples.Clear();
                 SetFeedback("Synthesis complete. Collect the antidote.");
+            }
+            else
+            {
+                SetFeedback(
+                    result == UasSynthesisResult.NotebookRequired
+                        ? "Read the Research Notebook first."
+                        : "Material compatibility mismatch. Review the Research Notebook.",
+                    true);
+            }
+
+            RefreshModal(false);
+            uiBuilder?.ShowFeedbackPunch(feedbackIsWarning);
+        }
+
+        private void TriggerRestart()
+        {
+            isTransitioningScene = true;
+            Time.timeScale = 1f;
+            progression.RestartRun();
+        }
+
+        private void TriggerMainMenu()
+        {
+            isTransitioningScene = true;
+            Time.timeScale = 1f;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            progression.ReturnToMainMenu();
+        }
+
+        private void SetFeedback(string message, bool warning = false)
+        {
+            feedback = message ?? string.Empty;
+            feedbackIsWarning = warning;
+        }
+
+        private void CheckContradictionSubtitle()
+        {
+            if (shownContradictionSubtitle || progression == null) return;
+            const UasEvidence contradictionPair = UasEvidence.Dashboard | UasEvidence.Gauge;
+            if ((progression.Evidence & contradictionPair) == contradictionPair)
+            {
+                shownContradictionSubtitle = true;
+                cachedHud?.ShowSubtitle(
+                    "RAKA",
+                    "The dashboard says everything is normal, but the pressure gauge says otherwise.",
+                    7.0f);
+            }
+        }
+
+        private void SyncQ1ProgressTracker()
+        {
+            if (progression == null) return;
+            if (progression.Phase != lastTrackedPhase || progression.Evidence != lastTrackedEvidence)
+            {
+                lastTrackedPhase = progression.Phase;
+                lastTrackedEvidence = progression.Evidence;
+                q1StallTimer = 0f;
+                shownHint45 = false;
+                shownHint90 = false;
+                cachedHud?.HideHint();
+            }
+        }
+
+        private void UpdateQ1ProgressiveHints()
+        {
+            if (progression == null || cachedHud == null) return;
+
+            bool inQ1 = progression.Phase == UasPhase.Evidence || progression.Phase == UasPhase.Diagnostics;
+            if (!inQ1)
+            {
+                if (shownHint45 || shownHint90 || q1StallTimer > 0f)
+                {
+                    q1StallTimer = 0f;
+                    shownHint45 = false;
+                    shownHint90 = false;
+                    cachedHud.HideHint();
+                }
                 return;
             }
-            SetFeedback(result == UasSynthesisResult.NotebookRequired ? "Read the Research Notebook first." :
-                "Material compatibility mismatch. Review the Research Notebook.", true);
-        }
 
-        private string RescueTitle() => rescueOverlay switch
-        {
-            UasRescueOverlay.Pause => "Rescue paused",
-            UasRescueOverlay.Retry => "Rescue window expired",
-            UasRescueOverlay.Resolving => "Antidote delivered",
-            UasRescueOverlay.Ending => "Mission complete",
-            _ => string.Empty
-        };
-
-        private void DrawRescueOverlay()
-        {
-            switch (rescueOverlay)
+            if (progression.Phase != lastTrackedPhase || progression.Evidence != lastTrackedEvidence)
             {
-                case UasRescueOverlay.Pause:
-                    Section("Operation paused", "The rescue timer is paused. Resume when you are ready.");
-                    if (GUILayout.Button("Resume rescue", buttonStyle, GUILayout.Height(44))) pendingAction = Close;
-                    break;
-                case UasRescueOverlay.Retry:
-                    Section("Laras still needs help", "Retry from the Control Room entrance with Chelator-X and the Delivery Device.");
-                    if (GUILayout.Button("Retry rescue", buttonStyle, GUILayout.Height(44))) pendingAction = rescue.Retry;
-                    break;
-                case UasRescueOverlay.Resolving:
-                    Section("Counteragent accepted", "Stand by for Laras's status.");
-                    return;
-                case UasRescueOverlay.Ending:
-                    Section("Facility stabilized  /  Laras rescued", "Technology is a tool. Verification is a responsibility.");
-                    if (GUILayout.Button("Restart operation", buttonStyle, GUILayout.Height(44))) pendingAction = progression.RestartRun;
-                    break;
+                SyncQ1ProgressTracker();
+                return;
             }
-            if (GUILayout.Button("Main menu", buttonStyle, GUILayout.Height(44))) pendingAction = progression.ReturnToMainMenu;
+
+            if (isOpen || InventoryIsOpen || Time.timeScale <= 0f) return;
+
+            q1StallTimer += Time.deltaTime;
+            if (!shownHint45 && q1StallTimer >= 45f)
+            {
+                shownHint45 = true;
+                cachedHud.ShowHint("[!] VERIFICATION HINT", GetQ1Hint(isSecondTier: false));
+            }
+            else if (!shownHint90 && q1StallTimer >= 90f)
+            {
+                shownHint90 = true;
+                cachedHud.ShowHint("[!] FIELD GUIDANCE", GetQ1Hint(isSecondTier: true));
+            }
         }
 
-        private void DrawRescueHud()
+        private string GetQ1Hint(bool isSecondTier)
         {
-            float width = Mathf.Min(550f, Screen.width - 28f);
-            Rect bar = new Rect((Screen.width - width) / 2f, Screen.height - 93f, width, 72f);
-            Fill(bar, Background);
-            GUI.Label(new Rect(bar.x + 16f, bar.y + 6f, width - 32f, 27f),
-                $"RESCUE  /  {Mathf.CeilToInt(rescue.TimeRemaining)}s   ·   [Esc] Pause", subtleStyle);
-            GUI.Label(new Rect(bar.x + 16f, bar.y + 31f, width - 32f, 34f), rescue.Status, bodyStyle);
-        }
+            if (progression.Phase == UasPhase.Diagnostics)
+            {
+                return isSecondTier
+                    ? "Open the HYDRA Terminal, select the Diagnostics tab, and click Run Diagnostics."
+                    : "Backup restored. Reopen the HYDRA Terminal to run system diagnostics.";
+            }
 
-        private void EnsureStyles()
-        {
-            if (titleStyle != null) return;
+            UasEvidence ev = progression.Evidence;
+            if ((ev & (UasEvidence.Dashboard | UasEvidence.Logs)) != (UasEvidence.Dashboard | UasEvidence.Logs))
+            {
+                return isSecondTier
+                    ? "Open the HYDRA Terminal and inspect both the Dashboard and System Logs tabs."
+                    : "Check the HYDRA Recovery Terminal tabs to inspect cached telemetry and event logs.";
+            }
 
-            titleStyle = new GUIStyle(GUI.skin.label) { fontSize = 30, fontStyle = FontStyle.Bold, normal = { textColor = Foreground } };
-            headingStyle = new GUIStyle(GUI.skin.label) { fontSize = 23, fontStyle = FontStyle.Bold, wordWrap = true, normal = { textColor = Accent } };
-            bodyStyle = new GUIStyle(GUI.skin.label) { fontSize = 19, wordWrap = true, normal = { textColor = Foreground } };
-            subtleStyle = new GUIStyle(GUI.skin.label) { fontSize = 16, wordWrap = true, normal = { textColor = Muted } };
-            feedbackStyle = new GUIStyle(subtleStyle) { alignment = TextAnchor.MiddleLeft };
-            buttonStyle = new GUIStyle(GUI.skin.button) { fontSize = 17, wordWrap = true };
-        }
+            if ((ev & (UasEvidence.Gauge | UasEvidence.RecoveryManual)) != (UasEvidence.Gauge | UasEvidence.RecoveryManual))
+            {
+                return isSecondTier
+                    ? "Inspect both the wall-mounted Physical Pressure Gauge and the printed IT Recovery Manual."
+                    : "Do not trust cached telemetry alone. Inspect the physical Pressure Gauge and IT Recovery Manual.";
+            }
 
-        private static void Fill(Rect rect, Color color)
-        {
-            Color previousColor = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = previousColor;
+            return isSecondTier
+                ? "A compliant backup satisfies ALL three manual rules: Verified integrity, Current hardware, and Passed physical validation."
+                : "Review all four records in Backup Manager against the IT Recovery Manual acceptance rules.";
         }
     }
 }

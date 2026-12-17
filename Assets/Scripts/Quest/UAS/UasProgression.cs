@@ -24,6 +24,7 @@ namespace GameDevelopmentProject.Quest.Uas
         internal bool MachineryManualRead => state.MachineryManualRead;
         internal int ActiveModules => state.ActiveModules;
         internal bool FacilityStabilized => ActiveModules == 3;
+        internal string CurrentObjective => hud != null ? hud.CurrentObjective : string.Empty;
         internal bool NotebookRead => state.NotebookRead;
         internal bool AntidoteCrafted => state.AntidoteCrafted;
         internal string Pressure => FacilityStabilized ? "STABLE" : ActiveModules > 0 ? "FALLING" : "CRITICAL";
@@ -39,6 +40,41 @@ namespace GameDevelopmentProject.Quest.Uas
 
             labDoor.SetLocked(true, "[E] Safety interlock active");
             antidotePickup.gameObject.SetActive(false);
+            ApplyDepthTestedWorldTextMaterials();
+        }
+
+        private static void ApplyDepthTestedWorldTextMaterials()
+        {
+            Material templateMat = Resources.Load<Material>("WorldText3D");
+            Shader shader = templateMat != null ? templateMat.shader : Shader.Find("Cherzo/WorldText3D");
+            if (shader == null || !shader.isSupported) return;
+
+            var materialsByTexture = new Dictionary<Texture, Material>();
+            TextMesh[] textMeshes = FindObjectsByType<TextMesh>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            foreach (TextMesh textMesh in textMeshes)
+            {
+                if (textMesh == null || !textMesh.TryGetComponent(out MeshRenderer renderer)) continue;
+
+                Material existing = renderer.sharedMaterial;
+                if (existing != null && existing.shader != null && existing.shader.name != "GUI/Text Shader") continue;
+
+                Texture fontTexture = textMesh.font != null && textMesh.font.material != null
+                    ? textMesh.font.material.mainTexture
+                    : existing != null ? existing.mainTexture : null;
+                if (fontTexture == null) continue;
+
+                if (!materialsByTexture.TryGetValue(fontTexture, out Material depthMat))
+                {
+                    depthMat = new Material(shader)
+                    {
+                        mainTexture = fontTexture,
+                        color = Color.white
+                    };
+                    materialsByTexture.Add(fontTexture, depthMat);
+                }
+
+                renderer.sharedMaterial = depthMat;
+            }
         }
 
         private void OnEnable()
@@ -66,6 +102,7 @@ namespace GameDevelopmentProject.Quest.Uas
                 access.Result != GameplayInteractionResult.Success) return;
 
             controlRoomAuthorized = true;
+            hud.SetCountdownPaused(true);
             if (controlRoomDoor.IsOpen) OnControlRoomDoorOpened();
         }
 
@@ -176,6 +213,54 @@ namespace GameDevelopmentProject.Quest.Uas
 
         private void UpdateObjective()
         {
+            string phaseTag;
+            Color phaseAccent;
+            switch (Phase)
+            {
+                case UasPhase.AwaitEntry:
+                    phaseTag = "PHASE 02 // CONTROL ROOM";
+                    phaseAccent = CherzoUiTheme.Tungsten;
+                    break;
+                case UasPhase.Evidence:
+                    phaseTag = "QUEST 1 // DATA VERIFICATION";
+                    phaseAccent = CherzoUiTheme.Tungsten;
+                    break;
+                case UasPhase.Diagnostics:
+                    phaseTag = "QUEST 1 // DIAGNOSTICS";
+                    phaseAccent = CherzoUiTheme.Tungsten;
+                    break;
+                case UasPhase.Machinery:
+                    phaseTag = "QUEST 2 // STABILIZATION";
+                    phaseAccent = CherzoUiTheme.Tungsten;
+                    break;
+                case UasPhase.Report:
+                    phaseTag = "QUEST 2 // EMERGENCY REPORT";
+                    phaseAccent = CherzoUiTheme.LabCyan;
+                    break;
+                case UasPhase.Craft:
+                    phaseTag = "QUEST 3 // LAB SYNTHESIS";
+                    phaseAccent = CherzoUiTheme.LabCyan;
+                    break;
+                case UasPhase.RescueReturn:
+                    phaseTag = "QUEST 4 // EXTRACTION";
+                    phaseAccent = CherzoUiTheme.Crimson;
+                    break;
+                case UasPhase.RescueEncounter:
+                    phaseTag = "QUEST 4 // RESCUE ENCOUNTER";
+                    phaseAccent = CherzoUiTheme.Crimson;
+                    break;
+                case UasPhase.Ending:
+                case UasPhase.Completed:
+                    phaseTag = "MISSION COMPLETE";
+                    phaseAccent = CherzoUiTheme.Verified;
+                    break;
+                default:
+                    phaseTag = "ACTIVE OBJECTIVE";
+                    phaseAccent = CherzoUiTheme.Tungsten;
+                    break;
+            }
+            hud.SetPhaseTag(phaseTag, phaseAccent);
+
             string objective = Phase switch
             {
                 UasPhase.AwaitEntry => "Enter the Control Room.",

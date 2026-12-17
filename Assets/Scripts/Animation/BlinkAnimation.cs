@@ -22,7 +22,6 @@ public class BlinkAnimation : MonoBehaviour
         _blinkTween = DOTween.To(() => currentBlink, x => {
             currentBlink = x;
             Shader.SetGlobalFloat(_blinkID, currentBlink);
-            Debug.Log($"Blink value: {currentBlink}");
         }, 0f, 2f)
         .SetEase(Ease.InBounce)
         .OnComplete(() =>
@@ -34,5 +33,6 @@ public class BlinkAnimation : MonoBehaviour
     void OnDestroy()
     {
         _blinkTween?.Kill();
+        Shader.SetGlobalFloat(_blinkID, 0f);
     }
 }
