@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a8b4c9d1e2f34567890abcdef0123456, type: 3}
+  m_Name: CherzoAudioBank
+  m_EditorClassIdentifier: Assembly-CSharp::GameDevelopmentProject.Audio.CherzoAudioBank
+  mainMenuBgm: {fileID: 8300000, guid: 3ff880b0c50c5e01ac0f959a00f54ca9, type: 3}
+  explorationBgm: {fileID: 8300000, guid: d2ccd33971865d7fbb31053265dec2b1, type: 3}
+  rescueChaseBgm: {fileID: 8300000, guid: 3974166ffb524f2e8ca6d8d91fb7cc40, type: 3}
+  creakingAmbient: {fileID: 8300000, guid: 36ae6769e8d151e1a833d86121ed9dd9, type: 3}
+  gasLeakAmbient: {fileID: 8300000, guid: ad5ac3a3f7f25ea1bbeb33769cb20b13, type: 3}
+  pumpAmbient: {fileID: 8300000, guid: d9fd2f7b9c545389a17c25b2623db5c4, type: 3}
+  emergencyAlert: {fileID: 8300000, guid: 64208071674a59d5816851e8ebb9444e, type: 3}
+  larasFootstep: {fileID: 8300000, guid: bb268242d1a15fee9e89ceeb8cff6622, type: 3}
+  uiHover: {fileID: 8300000, guid: d33efe19e04456a89f27fb6bf1d70003, type: 3}
+  uiClick: {fileID: 8300000, guid: 2582c6a080145f0185f4000767369dad, type: 3}
+  uiError: {fileID: 8300000, guid: 0a0113732d715e4ca7cd4ee6a59085b8, type: 3}
+  subtitleBlip: {fileID: 8300000, guid: 65805cb1d63c45f40a03aa68b3bb55cb, type: 3}
+  inventoryOpen: {fileID: 8300000, guid: ffd64717642e5e64918e41a254453116, type: 3}
+  footstepWalk: {fileID: 8300000, guid: 941b40eaa325525a944753049c663aa8, type: 3}
+  footstepRun: {fileID: 8300000, guid: 941b40eaa325525a944753049c663aa8, type: 3}
+  doorSlideOpen: {fileID: 8300000, guid: 237f5f18157e4639aa4aaf5fc1f086fb, type: 3}
+  doorSlideClose: {fileID: 8300000, guid: 237f5f18157e4639aa4aaf5fc1f086fb, type: 3}
+  accessGranted: {fileID: 8300000, guid: 43b7d9c5f44a4333973a7164ccbc695e, type: 3}
+  accessDenied: {fileID: 8300000, guid: 9d4139231950594cb6ab94f1347782bf, type: 3}
+  pickupItem: {fileID: 8300000, guid: 4bdea3bcde2e5282ac85b2a3efe1d6d1, type: 3}
+  electricalSpark: {fileID: 8300000, guid: 769b3a22ddb953f292eb826441dd8b62, type: 3}
+  breakerRepair: {fileID: 8300000, guid: 8757b28f9896565696a6c96d541a4803, type: 3}
+  terminalExecute: {fileID: 8300000, guid: 0e931fbae49054b78893cd8d0d537fc4, type: 3}
+  moduleActivate: {fileID: 8300000, guid: 2d45d13f912a5be6b4527e7b883cbae6, type: 3}
+  moduleFaultReset: {fileID: 8300000, guid: 5955491047c057cd947fbe88a323d579, type: 3}
+  synthComplete: {fileID: 8300000, guid: 1aaa1a27f4d35962b9f4db79e4b45a3f, type: 3}
+  bgmVolume: 0.28
+  ambientLayerVolume: 0.28
+  sfxVolume: 0.78
+  uiVolume: 0.6
+  footstepVolume: 0.68

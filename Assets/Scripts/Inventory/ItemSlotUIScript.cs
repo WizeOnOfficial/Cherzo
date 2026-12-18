@@ -12,6 +12,11 @@ public class ItemSlotUIScript : MonoBehaviour
 
     private InventoryItem m_item;
 
+    internal InventoryItemData Data => m_item?.Data;
+    internal Image Icon => m_icon;
+    internal TextMeshProUGUI Label => m_label;
+    internal TextMeshProUGUI StackLabel => m_stackLabel;
+
     public event Action<InventoryItemData> OnItemSelected;
 
     private void Awake()
@@ -30,16 +35,31 @@ public class ItemSlotUIScript : MonoBehaviour
     public void Set(InventoryItem item)
     {
         m_item = item;
-        m_icon.sprite = item.Data.icon;
-        m_label.text = item.Data.displayName;
+        if (item == null || item.Data == null) return;
 
-        if(item.StackSize > 1)
+        if (m_icon != null)
         {
-            m_stackLabel.text = item.StackSize.ToString();
-            m_stackLabel.gameObject.SetActive(true);
-        } else
+            m_icon.sprite = item.Data.icon;
+            m_icon.preserveAspect = true;
+            m_icon.enabled = item.Data.icon != null;
+        }
+
+        if (m_label != null)
         {
-            m_stackLabel.gameObject.SetActive(false);
+            m_label.text = item.Data.displayName;
+        }
+
+        if (m_stackLabel != null)
+        {
+            if (item.StackSize > 1)
+            {
+                m_stackLabel.text = item.StackSize.ToString();
+                m_stackLabel.gameObject.SetActive(true);
+            }
+            else
+            {
+                m_stackLabel.gameObject.SetActive(false);
+            }
         }
     }
 

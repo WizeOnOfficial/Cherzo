@@ -61,6 +61,7 @@ namespace GameDevelopmentProject.UI
 
         public void OnPointerEnter(PointerEventData eventData)
         {
+            if (!isActive) Audio.CherzoAudioManager.Instance?.PlayUiHover();
             Activated?.Invoke(this);
             SetHighlighted(true);
         }
@@ -75,6 +76,7 @@ namespace GameDevelopmentProject.UI
 
         public void OnSelect(BaseEventData eventData)
         {
+            if (!isActive) Audio.CherzoAudioManager.Instance?.PlayUiHover();
             Activated?.Invoke(this);
             SetHighlighted(true);
         }
@@ -89,6 +91,7 @@ namespace GameDevelopmentProject.UI
 
         public void OnPointerClick(PointerEventData eventData)
         {
+            Audio.CherzoAudioManager.Instance?.PlayUiClick();
             CherzoUiITween.AnimatePunch(gameObject, 0.04f, 0.18f);
         }
 

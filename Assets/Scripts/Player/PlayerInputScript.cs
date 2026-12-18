@@ -85,6 +85,10 @@ public class PlayerInputScript : MonoBehaviour
     // private Vector3 cameraBobStartPos;
     // private CharacterController playerController;
 
+    private PlayerFlashlight flashlight;
+    internal bool FlashlightEquipped => flashlight != null && flashlight.Equipped;
+    internal bool FlashlightOn => flashlight != null && flashlight.IsOn;
+
     CinemachineCamera playerCam;
     // Transform playerCamTransform;
     // Transform cameraHolder;
@@ -169,6 +173,12 @@ public class PlayerInputScript : MonoBehaviour
 
         if(playerCam != null)
         {
+            var inventory = FindFirstObjectByType<GameDevelopmentProject.Quest.InventoryCompatibilityAdapter>();
+            if (inventory != null && TryGetComponent(out PickUpController pickup))
+            {
+                flashlight = new PlayerFlashlight(playerCam.transform, pickup);
+                FlashlightPickup.PlaceInLobby(inventory);
+            }
             Debug.Log("Player camera mounted");
         } else
         {
@@ -184,6 +194,7 @@ public class PlayerInputScript : MonoBehaviour
         } else
         {
             HandlePlayerLook();
+            flashlight?.UpdateBeam();
         }
     }
 
@@ -248,6 +259,7 @@ public class PlayerInputScript : MonoBehaviour
             return;
         }
 
+        flashlight?.HandleInput();
         HandlePlayerSprint();
 
         Vector2 input = GetCurrentMoveInput();
@@ -372,6 +384,14 @@ public class PlayerInputScript : MonoBehaviour
         // // }
     }
 
+    internal void FaceScanner(Vector3 forward)
+    {
+        if (rb == null || forward.sqrMagnitude < 0.001f) return;
+        var heading = Quaternion.RotateTowards(rb.rotation, Quaternion.LookRotation(forward), 180f * Time.fixedDeltaTime);
+        rotX = heading.eulerAngles.y;
+        rb.MoveRotation(heading);
+    }
+
     private void HandlePlayerLook()
     {
         if (Mouse.current == null || playerCam == null || Cursor.lockState != CursorLockMode.Locked || Cursor.visible) return;
@@ -390,6 +410,7 @@ public class PlayerInputScript : MonoBehaviour
 
     private void OnEnable()
     {
+        flashlight?.SetVisible(true);
         if (inventoryUI == null)
         {
             inventoryUI = FindFirstObjectByType<InventoryUI>();
@@ -404,6 +425,7 @@ public class PlayerInputScript : MonoBehaviour
 
     private void OnDisable()
     {
+        flashlight?.SetVisible(false);
         ClearMovementState();
 
         if (inventoryUI != null)

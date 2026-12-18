@@ -32,6 +32,21 @@ namespace GameDevelopmentProject.Quest.Uas
             UasQuestItem.SampleD, UasQuestItem.SampleE, UasQuestItem.SampleF
         });
 
+        public const string DeviceId = "item.delivery-device";
+
+        public static string Id(UasQuestItem item) => item switch
+        {
+            UasQuestItem.SampleA => "item.sample.cx-a",
+            UasQuestItem.SampleB => "item.sample.cx-b",
+            UasQuestItem.SampleC => "item.sample.cx-c",
+            UasQuestItem.SampleD => "item.sample.cx-d",
+            UasQuestItem.SampleE => "item.sample.cx-e",
+            UasQuestItem.SampleF => "item.sample.cx-f",
+            UasQuestItem.Antidote => "item.chelator-x",
+            UasQuestItem.DeliveryDevice => DeviceId,
+            _ => throw new ArgumentOutOfRangeException(nameof(item))
+        };
+
         public static bool IsSample(UasQuestItem item) => item >= UasQuestItem.SampleA && item <= UasQuestItem.SampleF;
 
         public static string Label(UasQuestItem item) => item switch

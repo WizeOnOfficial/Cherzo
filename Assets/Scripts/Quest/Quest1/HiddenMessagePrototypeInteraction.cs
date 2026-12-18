@@ -1,4 +1,5 @@
 using DefaultNamespace;
+using GameDevelopmentProject.Cutscene;
 using UnityEngine;
 
 namespace GameDevelopmentProject.Quest
@@ -7,6 +8,8 @@ namespace GameDevelopmentProject.Quest
     {
         [SerializeField] private GameplayEventHub eventHub;
 
+        private readonly MaintenanceDisplay note = new();
+
         public bool IsAvailable { get; private set; }
         public bool HasBeenFound { get; private set; }
 
@@ -14,11 +17,13 @@ namespace GameDevelopmentProject.Quest
         // so nothing is revealed before the scanner has been inspected.
         public string InteractMsg =>
             !IsAvailable ? string.Empty
-            : HasBeenFound ? string.Empty
+            : HasBeenFound ? "Press E to Read Maintenance Note"
             : "Press E to Inspect Back of Scanner";
 
         public void Interact(InteractionController interactionController)
         {
+            var director = eventHub != null ? eventHub.GetComponent<GameplayCutsceneController>() : null;
+            if (director != null && director.Playing) return;
             if (eventHub == null)
             {
                 Debug.LogError($"{nameof(HiddenMessagePrototypeInteraction)} requires a GameplayEventHub reference.", this);
@@ -35,16 +40,14 @@ namespace GameDevelopmentProject.Quest
                 return;
             }
 
-            if (HasBeenFound)
-            {
-                Debug.Log("Hidden Message has already been found. No new state change.", this);
-                eventHub.PublishInteractionCompleted(
-                    QuestGameplayIds.HiddenMessage,
-                    GameplayInteractionResult.AlreadyCompleted,
-                    "Hidden Message already found.");
-                return;
-            }
+            if (director != null && director.Play(GameplayShot.ScannerInspection, interactionController,
+                transform, ReadMessage, mountedNote: note)) return;
+            ReadMessage();
+        }
 
+        private void ReadMessage()
+        {
+            if (this == null || eventHub == null || HasBeenFound) return;
             HasBeenFound = true;
             Debug.Log("Hidden Message found successfully.", this);
             eventHub.PublishInteractionCompleted(
@@ -52,6 +55,8 @@ namespace GameDevelopmentProject.Quest
                 GameplayInteractionResult.Success,
                 "Hidden Message found.");
         }
+
+        private void OnDestroy() => note.Clear();
 
         private void Awake()
         {

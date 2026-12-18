@@ -5,16 +5,18 @@ namespace GameDevelopmentProject.Environment
 {
     /// <summary>
     /// Automatically manages all facility doors across the scene.
-    /// Ensures quest doors slide to the left (-1.6m), and equips all non-quest doors
-    /// with ManualDoorInteraction (Press [E] to Buka / Tutup) and solid colliders.
+    /// Ensures quest doors slide to the left (-1.05m), and equips all non-quest doors
+    /// with ManualDoorInteraction (Press [E] to Open / Close) and solid colliders.
     /// </summary>
     [DisallowMultipleComponent]
     [DefaultExecutionOrder(-45)]
     public class ManualDoorManager : MonoBehaviour
     {
+        private const string MeetingRoomDoor = "PintuRoom2";
+
         [Header("Configuration")]
-        [SerializeField] private Vector3 slideLeftOffset = new Vector3(-1.6f, 0f, 0f);
-        [SerializeField] private float slideDuration = 1.2f;
+        [SerializeField] private Vector3 slideLeftOffset = new Vector3(-1.05f, 0f, 0f);
+        [SerializeField] private float slideDuration = 1.0f;
 
         private void Awake()
         {
@@ -30,6 +32,12 @@ namespace GameDevelopmentProject.Environment
             int manualDoorsSetup = 0;
             int questDoorsUpdated = 0;
 
+            Vector3 effectiveOffset = slideLeftOffset;
+            if (Mathf.Abs(effectiveOffset.x) > 1.15f)
+            {
+                effectiveOffset.x = Mathf.Sign(effectiveOffset.x) * 1.05f;
+            }
+
             foreach (Transform doorTf in rootPintu.transform)
             {
                 if (doorTf == null) continue;
@@ -42,7 +50,7 @@ namespace GameDevelopmentProject.Environment
                     sdc = doorTf.gameObject.AddComponent<SlidingDoorController>();
                 }
                 sdc.SetSlideDuration(slideDuration);
-                sdc.SetOpenOffset(slideLeftOffset);
+                sdc.SetOpenOffset(effectiveOffset);
 
                 // Ensure solid BoxCollider exists
                 var col = doorTf.GetComponent<Collider>();
@@ -65,7 +73,15 @@ namespace GameDevelopmentProject.Environment
                     }
 
                     string friendlyName = GetFriendlyDoorName(dName);
-                    manual.Initialize(friendlyName, slideLeftOffset);
+                    manual.Initialize(friendlyName, effectiveOffset);
+                    if (dName == MeetingRoomDoor)
+                    {
+                        manual.SetLocked(true, "Meeting Room Door is locked.");
+                        sdc.BlockOpening();
+                        col = doorTf.GetComponent<Collider>();
+                        col.enabled = true;
+                        col.isTrigger = false;
+                    }
                     manualDoorsSetup++;
                 }
                 else
@@ -81,12 +97,12 @@ namespace GameDevelopmentProject.Environment
         {
             switch (rawName)
             {
-                case "PintuJanitor": return "Pintu Janitor";
-                case "PintuITRoom": return "Pintu IT Center";
-                case "PintuLab": return "Pintu Lab";
-                case "PintuRoom2": return "Pintu Meeting Room";
-                case "PintuConRoom": return "Pintu Control Room";
-                default: return "Pintu";
+                case "PintuJanitor": return "Janitor Door";
+                case "PintuITRoom": return "IT Center Door";
+                case "PintuLab": return "Laboratory Door";
+                case MeetingRoomDoor: return "Meeting Room Door";
+                case "PintuConRoom": return "Control Room Door";
+                default: return "Door";
             }
         }
     }

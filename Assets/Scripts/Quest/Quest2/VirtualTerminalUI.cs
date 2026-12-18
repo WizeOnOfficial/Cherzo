@@ -213,6 +213,7 @@ namespace GameDevelopmentProject.Quest
             }
 
             bool commandSucceeded = commandParser.TryExecuteCommand(command, out string output);
+            Audio.CherzoAudioManager.Instance?.PlayTerminalExecute(commandSucceeded);
 
             if (string.Equals(command, "clear", StringComparison.OrdinalIgnoreCase) && commandSucceeded)
             {

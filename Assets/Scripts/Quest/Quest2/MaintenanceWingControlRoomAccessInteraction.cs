@@ -1,3 +1,4 @@
+using GameDevelopmentProject.Cutscene;
 using DefaultNamespace;
 using UnityEngine;
 
@@ -51,6 +52,8 @@ namespace GameDevelopmentProject.Quest
 
         public void Interact(InteractionController interactionController)
         {
+            if (eventHub != null && eventHub.TryGetComponent(out GameplayCutsceneController activeShot) && activeShot.Playing)
+                return;
             if (eventHub == null || inventoryQuery == null)
             {
                 return;
@@ -166,22 +169,11 @@ namespace GameDevelopmentProject.Quest
             if (hasRoleBeenUpgraded)
             {
                 hasGrantedAccess = true;
-                Debug.Log("Control Room access granted! Administrator privileges confirmed.", this);
-                eventHub.PublishAccessResolved(
-                    QuestGameplayIds.ControlRoom,
-                    GameplayInteractionResult.Success,
-                    "Control Room access granted.");
-
-                if (doorToOpen != null)
+                var cutscene = eventHub.GetComponent<GameplayCutsceneController>();
+                if (cutscene == null || !cutscene.Play(GameplayShot.CardScan, interactionController,
+                    transform, GrantAccess, doorToOpen))
                 {
-                    doorToOpen.OpenDoor();
-                }
-                var altDoor = (doorToOpen != null && doorToOpen.gameObject.name == "PintuConPan")
-                    ? GameObject.Find("PintuConRoom")?.GetComponent<GameDevelopmentProject.Animation.SlidingDoorController>()
-                    : GameObject.Find("PintuConPan")?.GetComponent<GameDevelopmentProject.Animation.SlidingDoorController>();
-                if (altDoor != null && !altDoor.IsOpen)
-                {
-                    altDoor.OpenDoor();
+                    GrantAccess();
                 }
                 return;
             }
@@ -238,6 +230,28 @@ namespace GameDevelopmentProject.Quest
             }
 
             hasEnteredMaintenanceWing = true;
+        }
+
+        private void GrantAccess()
+        {
+            if (this == null || eventHub == null) return;
+            Debug.Log("Control Room access granted! Administrator privileges confirmed.", this);
+            eventHub.PublishAccessResolved(
+                QuestGameplayIds.ControlRoom,
+                GameplayInteractionResult.Success,
+                "Control Room access granted.");
+
+            if (doorToOpen != null)
+            {
+                doorToOpen.OpenDoor();
+            }
+            var altDoor = (doorToOpen != null && doorToOpen.gameObject.name == "PintuConPan")
+                ? GameObject.Find("PintuConRoom")?.GetComponent<GameDevelopmentProject.Animation.SlidingDoorController>()
+                : GameObject.Find("PintuConPan")?.GetComponent<GameDevelopmentProject.Animation.SlidingDoorController>();
+            if (altDoor != null && !altDoor.IsOpen)
+            {
+                altDoor.OpenDoor();
+            }
         }
 
         private void Awake()

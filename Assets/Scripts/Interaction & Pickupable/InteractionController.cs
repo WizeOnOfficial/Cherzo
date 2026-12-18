@@ -303,8 +303,8 @@ public class InteractionController : MonoBehaviour
         promptRoot.anchorMin = new Vector2(0.5f, 0.5f);
         promptRoot.anchorMax = new Vector2(0.5f, 0.5f);
         promptRoot.pivot = new Vector2(0.5f, 1f);
-        promptRoot.anchoredPosition = new Vector2(0f, -32f);
-        promptRoot.sizeDelta = new Vector2(240f, 38f);
+        promptRoot.anchoredPosition = new Vector2(0f, -36f);
+        promptRoot.sizeDelta = new Vector2(260f, 46f);
         promptGroup = promptRoot.gameObject.AddComponent<CanvasGroup>();
         promptGroup.alpha = 0f;
 
@@ -316,8 +316,8 @@ public class InteractionController : MonoBehaviour
         promptKeycapBg.rectTransform.anchorMin = new Vector2(0f, 0.5f);
         promptKeycapBg.rectTransform.anchorMax = new Vector2(0f, 0.5f);
         promptKeycapBg.rectTransform.pivot = new Vector2(0f, 0.5f);
-        promptKeycapBg.rectTransform.anchoredPosition = new Vector2(7f, 0f);
-        promptKeycapBg.rectTransform.sizeDelta = new Vector2(26f, 26f);
+        promptKeycapBg.rectTransform.anchoredPosition = new Vector2(8f, 0f);
+        promptKeycapBg.rectTransform.sizeDelta = new Vector2(32f, 32f);
         CherzoUiTheme.CreateHairlineBorder(promptKeycapBg.rectTransform, CherzoUiTheme.Tungsten, 1f);
 
         promptKeycapLabel = CherzoUiTheme.CreateText(
@@ -325,7 +325,7 @@ public class InteractionController : MonoBehaviour
             "KeyText",
             "E",
             CherzoUiTheme.RedactionBold,
-            14f,
+            17f,
             CherzoUiTheme.Tungsten,
             TextAlignmentOptions.Center);
         CherzoUiTheme.StretchFull(promptKeycapLabel.rectTransform);
@@ -335,12 +335,12 @@ public class InteractionController : MonoBehaviour
             "ActionLabel",
             string.Empty,
             CherzoUiTheme.Sans,
-            15f,
+            18.5f,
             CherzoUiTheme.PrimaryText,
             TextAlignmentOptions.Left);
         promptActionLabel.rectTransform.anchorMin = new Vector2(0f, 0f);
         promptActionLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
-        promptActionLabel.rectTransform.offsetMin = new Vector2(42f, 2f);
+        promptActionLabel.rectTransform.offsetMin = new Vector2(48f, 2f);
         promptActionLabel.rectTransform.offsetMax = new Vector2(-14f, -2f);
         promptActionLabel.textWrappingMode = TextWrappingModes.NoWrap;
 
@@ -415,8 +415,8 @@ public class InteractionController : MonoBehaviour
         }
 
         float preferredWidth = promptActionLabel.GetPreferredValues(cleaned).x;
-        float pillWidth = Mathf.Clamp(preferredWidth + 58f, 160f, 540f);
-        promptRoot.sizeDelta = new Vector2(pillWidth, 38f);
+        float pillWidth = Mathf.Clamp(preferredWidth + 68f, 180f, 640f);
+        promptRoot.sizeDelta = new Vector2(pillWidth, 46f);
 
         if (!promptRoot.gameObject.activeSelf)
         {

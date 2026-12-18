@@ -4,8 +4,10 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using GameDevelopmentProject.Audio;
 using GameDevelopmentProject.Quest;
 using GameDevelopmentProject.Quest.Uas;
+using GameDevelopmentProject.VFX;
 
 namespace GameDevelopmentProject.UI
 {
@@ -36,14 +38,17 @@ namespace GameDevelopmentProject.UI
         [SerializeField] private Button loseMainMenuButton;
 
         private bool isGameOver;
-        private bool isUtsCountdownComplete;
+        private bool isUtsObjectivesHandedOff;
+        private bool isMissionCountdownComplete;
         private bool isCountdownPaused;
+        private bool hasInitializedObjective;
+        private bool hasPlayedFirstBanner;
         public bool IsGameOver => isGameOver;
+        internal string FacilityTime => timerValueLabel != null ? timerValueLabel.text : string.Empty;
         public void SetCountdownPaused(bool paused) => isCountdownPaused = paused;
         public string CurrentObjective => currentObjective;
-        private bool isWinState;
         private string currentObjective = "Search the lobby for security clearance credentials.";
-        private string currentPhaseTag = "ACTIVE OBJECTIVE";
+        private string currentPhaseTag = "OBJECTIVE";
         private Color currentPhaseAccent = CherzoUiTheme.Tungsten;
         private bool hasKeycard;
         private bool hasOpenedLobbyDoor;
@@ -59,12 +64,18 @@ namespace GameDevelopmentProject.UI
         private VirtualTerminalUI cachedTerminal;
         private InventoryUI cachedInventory;
         private Canvas hudCanvas;
+        private CanvasGroup hudVisibility;
         private Canvas hudModalCanvas;
         private RectTransform pauseButtonRoot;
+        private TextMeshProUGUI flashlightLabel;
+        private bool? lastFlashlightState;
 
         private RectTransform objectiveBannerRoot;
         private CanvasGroup objectiveBannerGroup;
         private Image objectiveAccentBar;
+        private Image objectivePing;
+        private const float PingDuration = 0.85f;
+        private float pingElapsed = PingDuration;
         private TextMeshProUGUI objectiveTagLabel;
         private TextMeshProUGUI objectiveBodyLabel;
 
@@ -127,9 +138,14 @@ namespace GameDevelopmentProject.UI
             cachedRecoveryPanel = FindFirstObjectByType<UasRecoveryPanel>();
             cachedTerminal = FindFirstObjectByType<VirtualTerminalUI>();
             cachedInventory = FindFirstObjectByType<InventoryUI>();
+            BackpackGrid.Attach(cachedInventory);
 
             SetupButtons();
             BuildProceduralHud();
+            if (GetComponent<CherzoVfxController>() == null)
+            {
+                gameObject.AddComponent<CherzoVfxController>();
+            }
         }
 
         private void Start()
@@ -147,6 +163,10 @@ namespace GameDevelopmentProject.UI
         {
             UpdateStaminaHud();
             UpdatePauseButtonVisibility();
+            if (hudVisibility != null)
+                hudVisibility.alpha = cachedInventory != null && cachedInventory.IsInventoryOpen ? 0f : 1f;
+            UpdateFlashlightStatus();
+            UpdateObjectivePing();
 
             if (isSubtitleActive &&
                 Keyboard.current != null &&
@@ -156,7 +176,8 @@ namespace GameDevelopmentProject.UI
                 HideSubtitle();
             }
 
-            if (isGameOver || isUtsCountdownComplete || isCountdownPaused)
+            if (isGameOver || isMissionCountdownComplete || isCountdownPaused ||
+                (cachedRecoveryPanel != null && cachedRecoveryPanel.IsPlayingCutscene))
             {
                 return;
             }
@@ -207,7 +228,7 @@ namespace GameDevelopmentProject.UI
 
         public void SetPhaseTag(string phaseTag, Color accentColor)
         {
-            currentPhaseTag = string.IsNullOrWhiteSpace(phaseTag) ? "ACTIVE OBJECTIVE" : phaseTag.Trim().ToUpperInvariant();
+            currentPhaseTag = "OBJECTIVE";
             currentPhaseAccent = accentColor;
 
             if (objectiveTagLabel != null)
@@ -224,20 +245,58 @@ namespace GameDevelopmentProject.UI
 
         public void SetObjective(string message)
         {
-            currentObjective = message ?? string.Empty;
+            string next = message ?? string.Empty;
+            bool changed = !string.Equals(currentObjective, next, System.StringComparison.Ordinal);
+            bool shouldNotify = hasInitializedObjective && changed && !string.IsNullOrWhiteSpace(next);
+
+            currentObjective = next;
+            hasInitializedObjective = true;
 
             if (objectiveBodyLabel != null)
             {
                 objectiveBodyLabel.text = currentObjective;
             }
 
-            if (objectiveBannerRoot != null && objectiveBannerGroup != null)
+            if (!hasPlayedFirstBanner && objectiveBannerRoot != null && objectiveBannerGroup != null)
             {
+                hasPlayedFirstBanner = true;
                 iTween.Stop(objectiveBannerRoot.gameObject);
                 objectiveBannerRoot.anchoredPosition = ObjectiveBannerPos;
                 objectiveBannerRoot.localScale = Vector3.one;
                 CherzoUiITween.AnimateSlideIn(objectiveBannerRoot.gameObject, objectiveBannerGroup, new Vector2(-18f, 0f), 0.28f);
             }
+
+            if (shouldNotify) pingElapsed = 0f;
+            else if (changed) pingElapsed = PingDuration;
+        }
+
+        private void UpdateObjectivePing()
+        {
+            if (objectivePing == null) return;
+            // Coalesce changes behind modals and show only the latest objective on return.
+            bool hidden = isGameOver || !hudCanvas.isActiveAndEnabled ||
+                (cachedRecoveryPanel != null && (cachedRecoveryPanel.IsPlayingCutscene || cachedRecoveryPanel.IsOpen)) ||
+                (cachedTerminal != null && cachedTerminal.IsOpen) ||
+                (cachedInventory != null && cachedInventory.IsInventoryOpen);
+            if (hidden || pingElapsed >= PingDuration)
+            {
+                if (objectivePing.enabled)
+                {
+                    objectivePing.enabled = false;
+                    objectiveAccentBar.rectTransform.sizeDelta = new Vector2(3f, 0f);
+                }
+                return;
+            }
+
+            pingElapsed += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            float rise = Mathf.SmoothStep(0f, 1f, pingElapsed / 0.14f);
+            float fade = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.14f, PingDuration, pingElapsed));
+            float pulse = rise * fade;
+            Color tint = currentPhaseAccent;
+            tint.a = 0.19f * pulse;
+            objectivePing.color = tint;
+            objectivePing.enabled = true;
+            objectiveAccentBar.rectTransform.sizeDelta = new Vector2(3f + 5f * pulse, 0f);
         }
 
         public void ShowSubtitle(string speaker, string line, float duration = 5.5f)
@@ -268,6 +327,7 @@ namespace GameDevelopmentProject.UI
             iTween.Stop(subtitleRoot.gameObject);
             subtitleCanvasGroup.alpha = 0f;
             CherzoUiITween.AnimateFade(subtitleRoot.gameObject, 1f, 0.20f, "SubtitleFade");
+            CherzoAudioManager.Instance?.PlaySubtitleBlip();
             subtitleRoutine = StartCoroutine(AutoHideSubtitle(Mathf.Max(2f, duration)));
         }
 
@@ -383,6 +443,19 @@ namespace GameDevelopmentProject.UI
             }
         }
 
+        private void UpdateFlashlightStatus()
+        {
+            if (flashlightLabel == null || cachedPlayerInput == null) return;
+            bool equipped = cachedPlayerInput.FlashlightEquipped;
+            flashlightLabel.enabled = equipped;
+            if (!equipped) return;
+            bool isOn = cachedPlayerInput.FlashlightOn;
+            if (lastFlashlightState == isOn) return;
+            lastFlashlightState = isOn;
+            flashlightLabel.text = isOn ? "[L]  FLASHLIGHT  ON" : "[L]  FLASHLIGHT  OFF";
+            flashlightLabel.color = isOn ? CherzoUiTheme.Tungsten : CherzoUiTheme.MutedText;
+        }
+
         private void UpdatePauseButtonVisibility()
         {
             if (pauseButtonRoot == null) return;
@@ -410,6 +483,7 @@ namespace GameDevelopmentProject.UI
         private void BuildProceduralHud()
         {
             hudCanvas = CherzoUiTheme.CreateOverlayCanvas("CherzoGameplayHudCanvas", 10, interactive: true);
+            hudVisibility = hudCanvas.gameObject.AddComponent<CanvasGroup>();
             Transform hudRoot = hudCanvas.transform;
 
             // Top-Right Pause Button (hybrid HUD control; interactive even when cursor unlocked)
@@ -421,7 +495,7 @@ namespace GameDevelopmentProject.UI
                 CherzoUiTheme.Stroke,
                 CherzoUiTheme.PrimaryText,
                 HandlePauseButtonClicked,
-                13f,
+                15f,
                 CherzoUiTheme.RedactionBold,
                 TextAlignmentOptions.Center,
                 2f);
@@ -430,7 +504,7 @@ namespace GameDevelopmentProject.UI
             pauseButtonRoot.anchorMax = new Vector2(1f, 1f);
             pauseButtonRoot.pivot = new Vector2(1f, 1f);
             pauseButtonRoot.anchoredPosition = new Vector2(-36f, -24f);
-            pauseButtonRoot.sizeDelta = new Vector2(168f, 44f);
+            pauseButtonRoot.sizeDelta = new Vector2(190f, 48f);
 
             Image pauseAccent = CherzoUiTheme.CreateImage(pauseButtonRoot, "TopAccent", CherzoUiTheme.Tungsten);
             pauseAccent.rectTransform.anchorMin = new Vector2(0f, 1f);
@@ -438,19 +512,28 @@ namespace GameDevelopmentProject.UI
             pauseAccent.rectTransform.pivot = new Vector2(0.5f, 1f);
             pauseAccent.rectTransform.sizeDelta = new Vector2(0f, 2f);
 
+            flashlightLabel = CherzoUiTheme.CreateText(
+                pauseButtonRoot, "FlashlightStatus", string.Empty, CherzoUiTheme.RedactionBold,
+                15f, CherzoUiTheme.Tungsten, TextAlignmentOptions.Center, 1f);
+            CherzoUiTheme.AnchorTopStretch(flashlightLabel.rectTransform, 54f, 24f, 0f, 0f);
+
             // 1. Top-Left Objective Banner
             objectiveBannerRoot = CherzoUiTheme.CreateRect(hudRoot, "ObjectiveBanner");
             objectiveBannerRoot.anchorMin = new Vector2(0f, 1f);
             objectiveBannerRoot.anchorMax = new Vector2(0f, 1f);
             objectiveBannerRoot.pivot = new Vector2(0f, 1f);
             objectiveBannerRoot.anchoredPosition = ObjectiveBannerPos;
-            objectiveBannerRoot.sizeDelta = new Vector2(560f, 78f);
+            objectiveBannerRoot.sizeDelta = new Vector2(650f, 98f);
             objectiveBannerGroup = objectiveBannerRoot.gameObject.AddComponent<CanvasGroup>();
 
             Image bannerBg = CherzoUiTheme.CreateImage(objectiveBannerRoot, "BannerGradient", Color.white);
             CherzoUiTheme.StretchFull(bannerBg.rectTransform);
             bannerBg.sprite = CherzoUiTheme.GetHorizontalBannerSprite();
             bannerBg.type = Image.Type.Simple;
+
+            objectivePing = CherzoUiTheme.CreateImage(objectiveBannerRoot, "ObjectivePing", Color.clear);
+            CherzoUiTheme.StretchFull(objectivePing.rectTransform);
+            objectivePing.enabled = false;
 
             objectiveAccentBar = CherzoUiTheme.CreateImage(objectiveBannerRoot, "AccentBar", currentPhaseAccent);
             objectiveAccentBar.rectTransform.anchorMin = new Vector2(0f, 0f);
@@ -463,24 +546,24 @@ namespace GameDevelopmentProject.UI
                 "ObjectiveTag",
                 currentPhaseTag,
                 CherzoUiTheme.RedactionBold,
-                11f,
+                14f,
                 currentPhaseAccent,
                 TextAlignmentOptions.TopLeft,
                 3f);
-            CherzoUiTheme.AnchorTopStretch(objectiveTagLabel.rectTransform, 10f, 18f, 16f, 16f);
+            CherzoUiTheme.AnchorTopStretch(objectiveTagLabel.rectTransform, 10f, 22f, 18f, 18f);
 
             objectiveBodyLabel = CherzoUiTheme.CreateText(
                 objectiveBannerRoot,
                 "ObjectiveBody",
                 currentObjective,
                 CherzoUiTheme.Sans,
-                15f,
+                19f,
                 CherzoUiTheme.PrimaryText,
                 TextAlignmentOptions.TopLeft);
             objectiveBodyLabel.rectTransform.anchorMin = new Vector2(0f, 0f);
             objectiveBodyLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
-            objectiveBodyLabel.rectTransform.offsetMin = new Vector2(16f, 8f);
-            objectiveBodyLabel.rectTransform.offsetMax = new Vector2(-24f, -29f);
+            objectiveBodyLabel.rectTransform.offsetMin = new Vector2(18f, 10f);
+            objectiveBodyLabel.rectTransform.offsetMax = new Vector2(-24f, -36f);
             objectiveBodyLabel.textWrappingMode = TextWrappingModes.Normal;
 
             // 2. Top-Center Timer Pill
@@ -489,7 +572,7 @@ namespace GameDevelopmentProject.UI
             timerPillRoot.anchorMax = new Vector2(0.5f, 1f);
             timerPillRoot.pivot = new Vector2(0.5f, 1f);
             timerPillRoot.anchoredPosition = new Vector2(0f, -24f);
-            timerPillRoot.sizeDelta = new Vector2(216f, 54f);
+            timerPillRoot.sizeDelta = new Vector2(252f, 68f);
 
             Image timerBg = CherzoUiTheme.CreateImage(timerPillRoot, "Bg", CherzoUiTheme.Recessed);
             CherzoUiTheme.StretchFull(timerBg.rectTransform);
@@ -506,29 +589,29 @@ namespace GameDevelopmentProject.UI
                 "TimerStatus",
                 "FACILITY TIMER",
                 CherzoUiTheme.Redaction,
-                10f,
+                12.5f,
                 CherzoUiTheme.MutedText,
                 TextAlignmentOptions.Center,
                 2.5f);
             timerStatusLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
             timerStatusLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
             timerStatusLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
-            timerStatusLabel.rectTransform.anchoredPosition = new Vector2(0f, -5f);
-            timerStatusLabel.rectTransform.sizeDelta = new Vector2(-12f, 14f);
+            timerStatusLabel.rectTransform.anchoredPosition = new Vector2(0f, -6f);
+            timerStatusLabel.rectTransform.sizeDelta = new Vector2(-12f, 18f);
 
             timerValueLabel = CherzoUiTheme.CreateText(
                 timerPillRoot,
                 "TimerValue",
                 "20:00",
                 CherzoUiTheme.RedactionBold,
-                24f,
+                30f,
                 CherzoUiTheme.PrimaryText,
                 TextAlignmentOptions.Center,
                 3f);
             timerValueLabel.rectTransform.anchorMin = new Vector2(0f, 0f);
             timerValueLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
             timerValueLabel.rectTransform.offsetMin = new Vector2(8f, 4f);
-            timerValueLabel.rectTransform.offsetMax = new Vector2(-8f, -18f);
+            timerValueLabel.rectTransform.offsetMax = new Vector2(-8f, -22f);
 
             // 3. Bottom-Left Stamina Bar (fades out at 100%)
             staminaRoot = CherzoUiTheme.CreateRect(hudRoot, "StaminaBar");
@@ -536,7 +619,7 @@ namespace GameDevelopmentProject.UI
             staminaRoot.anchorMax = new Vector2(0f, 0f);
             staminaRoot.pivot = new Vector2(0f, 0f);
             staminaRoot.anchoredPosition = new Vector2(36f, 34f);
-            staminaRoot.sizeDelta = new Vector2(248f, 24f);
+            staminaRoot.sizeDelta = new Vector2(286f, 32f);
             staminaCanvasGroup = staminaRoot.gameObject.AddComponent<CanvasGroup>();
             staminaCanvasGroup.alpha = 0f;
 
@@ -545,20 +628,20 @@ namespace GameDevelopmentProject.UI
                 "StaminaLabel",
                 "STAMINA",
                 CherzoUiTheme.RedactionBold,
-                10f,
+                13f,
                 CherzoUiTheme.MutedText,
                 TextAlignmentOptions.BottomLeft,
                 2.5f);
             staminaStatusLabel.rectTransform.anchorMin = new Vector2(0f, 0f);
             staminaStatusLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
-            staminaStatusLabel.rectTransform.offsetMin = new Vector2(0f, 9f);
+            staminaStatusLabel.rectTransform.offsetMin = new Vector2(0f, 11f);
             staminaStatusLabel.rectTransform.offsetMax = Vector2.zero;
 
             Image staminaTrack = CherzoUiTheme.CreateImage(staminaRoot, "Track", CherzoUiTheme.Recessed);
             staminaTrack.rectTransform.anchorMin = new Vector2(0f, 0f);
             staminaTrack.rectTransform.anchorMax = new Vector2(1f, 0f);
             staminaTrack.rectTransform.pivot = new Vector2(0.5f, 0f);
-            staminaTrack.rectTransform.sizeDelta = new Vector2(0f, 6f);
+            staminaTrack.rectTransform.sizeDelta = new Vector2(0f, 8f);
             CherzoUiTheme.CreateHairlineBorder(staminaTrack.rectTransform, CherzoUiTheme.Stroke, 1f);
 
             staminaFillImage = CherzoUiTheme.CreateImage(staminaTrack.rectTransform, "Fill", CherzoUiTheme.Tungsten);
@@ -574,7 +657,7 @@ namespace GameDevelopmentProject.UI
             subtitleRoot.anchorMax = new Vector2(0.5f, 0f);
             subtitleRoot.pivot = new Vector2(0.5f, 0f);
             subtitleRoot.anchoredPosition = new Vector2(0f, 44f);
-            subtitleRoot.sizeDelta = new Vector2(780f, 78f);
+            subtitleRoot.sizeDelta = new Vector2(860f, 96f);
             subtitleCanvasGroup = subtitleRoot.gameObject.AddComponent<CanvasGroup>();
             subtitleCanvasGroup.alpha = 0f;
 
@@ -592,7 +675,7 @@ namespace GameDevelopmentProject.UI
                 "Speaker",
                 "RAKA",
                 CherzoUiTheme.RedactionBold,
-                11f,
+                14f,
                 CherzoUiTheme.Tungsten,
                 TextAlignmentOptions.TopLeft,
                 3f);
@@ -600,14 +683,14 @@ namespace GameDevelopmentProject.UI
             subtitleSpeakerLabel.rectTransform.anchorMax = new Vector2(0.6f, 1f);
             subtitleSpeakerLabel.rectTransform.pivot = new Vector2(0f, 1f);
             subtitleSpeakerLabel.rectTransform.anchoredPosition = new Vector2(18f, -10f);
-            subtitleSpeakerLabel.rectTransform.sizeDelta = new Vector2(0f, 16f);
+            subtitleSpeakerLabel.rectTransform.sizeDelta = new Vector2(0f, 20f);
 
             TextMeshProUGUI skipHint = CherzoUiTheme.CreateText(
                 subtitleRoot,
                 "SkipHint",
                 "[F] DISMISS",
                 CherzoUiTheme.Redaction,
-                10f,
+                12.5f,
                 CherzoUiTheme.MutedText,
                 TextAlignmentOptions.TopRight,
                 2f);
@@ -615,20 +698,20 @@ namespace GameDevelopmentProject.UI
             skipHint.rectTransform.anchorMax = new Vector2(1f, 1f);
             skipHint.rectTransform.pivot = new Vector2(1f, 1f);
             skipHint.rectTransform.anchoredPosition = new Vector2(-14f, -10f);
-            skipHint.rectTransform.sizeDelta = new Vector2(0f, 16f);
+            skipHint.rectTransform.sizeDelta = new Vector2(0f, 20f);
 
             subtitleBodyLabel = CherzoUiTheme.CreateText(
                 subtitleRoot,
                 "Body",
                 string.Empty,
                 CherzoUiTheme.Sans,
-                16f,
+                20f,
                 CherzoUiTheme.PrimaryText,
                 TextAlignmentOptions.TopLeft);
             subtitleBodyLabel.rectTransform.anchorMin = new Vector2(0f, 0f);
             subtitleBodyLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
             subtitleBodyLabel.rectTransform.offsetMin = new Vector2(18f, 10f);
-            subtitleBodyLabel.rectTransform.offsetMax = new Vector2(-18f, -28f);
+            subtitleBodyLabel.rectTransform.offsetMax = new Vector2(-18f, -34f);
             subtitleBodyLabel.textWrappingMode = TextWrappingModes.Normal;
             subtitleRoot.gameObject.SetActive(false);
 
@@ -638,7 +721,7 @@ namespace GameDevelopmentProject.UI
             hintRoot.anchorMax = new Vector2(1f, 0f);
             hintRoot.pivot = new Vector2(1f, 0f);
             hintRoot.anchoredPosition = HintBannerPos;
-            hintRoot.sizeDelta = new Vector2(390f, 92f);
+            hintRoot.sizeDelta = new Vector2(450f, 112f);
             hintCanvasGroup = hintRoot.gameObject.AddComponent<CanvasGroup>();
             hintCanvasGroup.alpha = 0f;
 
@@ -656,29 +739,29 @@ namespace GameDevelopmentProject.UI
                 "HintTitle",
                 "[!] FIELD HINT",
                 CherzoUiTheme.RedactionBold,
-                11f,
+                14f,
                 CherzoUiTheme.Tungsten,
                 TextAlignmentOptions.TopLeft,
                 2.5f);
-            CherzoUiTheme.AnchorTopStretch(hintTitleLabel.rectTransform, 10f, 16f, 16f, 14f);
+            CherzoUiTheme.AnchorTopStretch(hintTitleLabel.rectTransform, 10f, 20f, 16f, 14f);
 
             hintBodyLabel = CherzoUiTheme.CreateText(
                 hintRoot,
                 "HintBody",
                 string.Empty,
                 CherzoUiTheme.Sans,
-                14f,
+                17.5f,
                 CherzoUiTheme.PrimaryText,
                 TextAlignmentOptions.TopLeft);
             hintBodyLabel.rectTransform.anchorMin = new Vector2(0f, 0f);
             hintBodyLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
             hintBodyLabel.rectTransform.offsetMin = new Vector2(16f, 10f);
-            hintBodyLabel.rectTransform.offsetMax = new Vector2(-14f, -30f);
+            hintBodyLabel.rectTransform.offsetMax = new Vector2(-14f, -34f);
             hintBodyLabel.textWrappingMode = TextWrappingModes.Normal;
             hintRoot.gameObject.SetActive(false);
 
-            // 6. Modal Canvas (UTS Win / Lose)
-            hudModalCanvas = CherzoUiTheme.CreateOverlayCanvas("CherzoGameplayHudModalCanvas", 26, interactive: true);
+            // 6. Modal Canvas (Win / Lose)
+            hudModalCanvas = CherzoUiTheme.CreateOverlayCanvas("CherzoGameplayHudModalCanvas", 70, interactive: true);
             Image scrim = CherzoUiTheme.CreateImage(hudModalCanvas.transform, "Scrim", CherzoUiTheme.Scrim, raycastTarget: true);
             CherzoUiTheme.StretchFull(scrim.rectTransform);
 
@@ -686,7 +769,7 @@ namespace GameDevelopmentProject.UI
             modalCardRoot.anchorMin = new Vector2(0.5f, 0.5f);
             modalCardRoot.anchorMax = new Vector2(0.5f, 0.5f);
             modalCardRoot.pivot = new Vector2(0.5f, 0.5f);
-            modalCardRoot.sizeDelta = new Vector2(620f, 340f);
+            modalCardRoot.sizeDelta = new Vector2(680f, 376f);
             modalCanvasGroup = modalCardRoot.gameObject.AddComponent<CanvasGroup>();
 
             Image cardBg = CherzoUiTheme.CreateImage(modalCardRoot, "CardBg", CherzoUiTheme.Surface, raycastTarget: true);
@@ -705,7 +788,7 @@ namespace GameDevelopmentProject.UI
                 "Badge",
                 "[✓] PROTOCOL STATUS",
                 CherzoUiTheme.RedactionBold,
-                12f,
+                14f,
                 CherzoUiTheme.Tungsten,
                 TextAlignmentOptions.Center,
                 3f);
@@ -713,36 +796,36 @@ namespace GameDevelopmentProject.UI
             modalBadgeLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
             modalBadgeLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
             modalBadgeLabel.rectTransform.anchoredPosition = new Vector2(0f, -26f);
-            modalBadgeLabel.rectTransform.sizeDelta = new Vector2(-60f, 20f);
+            modalBadgeLabel.rectTransform.sizeDelta = new Vector2(-60f, 24f);
 
             modalTitleLabel = CherzoUiTheme.CreateText(
                 modalCardRoot,
                 "Title",
                 "FACILITY ACCESS RESTORED",
                 CherzoUiTheme.Cinzel,
-                28f,
+                32f,
                 CherzoUiTheme.PrimaryText,
                 TextAlignmentOptions.Center,
                 2.5f);
             modalTitleLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
             modalTitleLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
             modalTitleLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
-            modalTitleLabel.rectTransform.anchoredPosition = new Vector2(0f, -56f);
-            modalTitleLabel.rectTransform.sizeDelta = new Vector2(-48f, 44f);
+            modalTitleLabel.rectTransform.anchoredPosition = new Vector2(0f, -58f);
+            modalTitleLabel.rectTransform.sizeDelta = new Vector2(-48f, 48f);
 
             modalSubtitleLabel = CherzoUiTheme.CreateText(
                 modalCardRoot,
                 "Subtitle",
                 string.Empty,
                 CherzoUiTheme.Sans,
-                16f,
+                19f,
                 CherzoUiTheme.PrimaryText,
                 TextAlignmentOptions.Center);
             modalSubtitleLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
             modalSubtitleLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
             modalSubtitleLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
-            modalSubtitleLabel.rectTransform.anchoredPosition = new Vector2(0f, -112f);
-            modalSubtitleLabel.rectTransform.sizeDelta = new Vector2(-64f, 64f);
+            modalSubtitleLabel.rectTransform.anchoredPosition = new Vector2(0f, -118f);
+            modalSubtitleLabel.rectTransform.sizeDelta = new Vector2(-64f, 72f);
             modalSubtitleLabel.textWrappingMode = TextWrappingModes.Normal;
 
             modalMetaLabel = CherzoUiTheme.CreateText(
@@ -750,15 +833,15 @@ namespace GameDevelopmentProject.UI
                 "Meta",
                 string.Empty,
                 CherzoUiTheme.Redaction,
-                14f,
+                16f,
                 CherzoUiTheme.MutedText,
                 TextAlignmentOptions.Center,
                 2f);
             modalMetaLabel.rectTransform.anchorMin = new Vector2(0f, 1f);
             modalMetaLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
             modalMetaLabel.rectTransform.pivot = new Vector2(0.5f, 1f);
-            modalMetaLabel.rectTransform.anchoredPosition = new Vector2(0f, -186f);
-            modalMetaLabel.rectTransform.sizeDelta = new Vector2(-64f, 28f);
+            modalMetaLabel.rectTransform.anchoredPosition = new Vector2(0f, -202f);
+            modalMetaLabel.rectTransform.sizeDelta = new Vector2(-64f, 32f);
 
             modalPrimaryButton = CherzoUiTheme.CreateStyledButton(
                 modalCardRoot,
@@ -768,7 +851,7 @@ namespace GameDevelopmentProject.UI
                 CherzoUiTheme.Tungsten,
                 CherzoUiTheme.PrimaryText,
                 RestartGame,
-                15f,
+                17f,
                 CherzoUiTheme.RedactionBold,
                 TextAlignmentOptions.Center,
                 2f);
@@ -777,7 +860,7 @@ namespace GameDevelopmentProject.UI
             priRt.anchorMax = new Vector2(0.5f, 0f);
             priRt.pivot = new Vector2(1f, 0f);
             priRt.anchoredPosition = new Vector2(-14f, 34f);
-            priRt.sizeDelta = new Vector2(220f, 48f);
+            priRt.sizeDelta = new Vector2(236f, 52f);
             modalPrimaryLabel = modalPrimaryButton.GetComponentInChildren<TextMeshProUGUI>();
 
             modalSecondaryButton = CherzoUiTheme.CreateStyledButton(
@@ -788,7 +871,7 @@ namespace GameDevelopmentProject.UI
                 CherzoUiTheme.Stroke,
                 CherzoUiTheme.MutedText,
                 ReturnToMainMenu,
-                15f,
+                17f,
                 CherzoUiTheme.RedactionBold,
                 TextAlignmentOptions.Center,
                 2f);
@@ -797,7 +880,7 @@ namespace GameDevelopmentProject.UI
             secRt.anchorMax = new Vector2(0.5f, 0f);
             secRt.pivot = new Vector2(0f, 0f);
             secRt.anchoredPosition = new Vector2(14f, 34f);
-            secRt.sizeDelta = new Vector2(220f, 48f);
+            secRt.sizeDelta = new Vector2(236f, 52f);
 
             hudModalCanvas.gameObject.SetActive(false);
         }
@@ -824,7 +907,7 @@ namespace GameDevelopmentProject.UI
 
         private void OnEnable()
         {
-            if (eventHub != null && !isUtsCountdownComplete)
+            if (eventHub != null && !isUtsObjectivesHandedOff)
             {
                 eventHub.ItemAdded += HandleItemAdded;
                 eventHub.AccessResolved += HandleAccessResolved;
@@ -1004,20 +1087,27 @@ namespace GameDevelopmentProject.UI
 
         public bool TryCompleteUtsCountdown()
         {
-            if (isGameOver || isUtsCountdownComplete || timeRemainingSeconds <= 0f) return false;
+            if (isGameOver || isUtsObjectivesHandedOff || timeRemainingSeconds <= 0f) return false;
 
-            isUtsCountdownComplete = true;
-            if (timerText != null) timerText.enabled = false;
-            if (timerPillRoot != null) timerPillRoot.gameObject.SetActive(false);
+            isUtsObjectivesHandedOff = true;
             UnsubscribeFromUtsObjectives();
             return true;
         }
 
+        public void CompleteMissionCountdown(bool hideTimerPill = false)
+        {
+            isMissionCountdownComplete = true;
+            if (hideTimerPill)
+            {
+                if (timerText != null) timerText.enabled = false;
+                if (timerPillRoot != null) timerPillRoot.gameObject.SetActive(false);
+            }
+        }
+
         public void TriggerWinCondition()
         {
-            if (isGameOver || isUtsCountdownComplete) return;
+            if (isGameOver || isMissionCountdownComplete) return;
             isGameOver = true;
-            isWinState = true;
 
             int minutes = Mathf.FloorToInt(timeRemainingSeconds / 60f);
             int seconds = Mathf.FloorToInt(timeRemainingSeconds % 60f);
@@ -1030,6 +1120,7 @@ namespace GameDevelopmentProject.UI
 
             HideHint();
             HideSubtitle();
+            CherzoAudioManager.Instance?.PlayAccessResult(true);
             ShowOutcomeModal(
                 true,
                 "[✓] SECURITY CLEARANCE VERIFIED",
@@ -1042,20 +1133,34 @@ namespace GameDevelopmentProject.UI
             UnlockCursor();
         }
 
-        public void TriggerLoseCondition()
-        {
-            if (isGameOver || isUtsCountdownComplete) return;
-            isGameOver = true;
-            isWinState = false;
+        public void TriggerLoseCondition() => ShowLoss(false);
 
+        internal void LoseToLaras() => ShowLoss(true);
+
+        private void ShowLoss(bool caught)
+        {
+            if (isGameOver || isMissionCountdownComplete) return;
+            isGameOver = true;
+
+            if (cachedRecoveryPanel == null) cachedRecoveryPanel = FindFirstObjectByType<UasRecoveryPanel>();
+            if (cachedTerminal == null) cachedTerminal = FindFirstObjectByType<VirtualTerminalUI>();
+            if (cachedInventory == null) cachedInventory = FindFirstObjectByType<InventoryUI>();
+
+            cachedRecoveryPanel?.ForceCloseForGameOver();
+            if (cachedTerminal != null && cachedTerminal.IsOpen) cachedTerminal.Close();
+            if (cachedInventory != null && cachedInventory.IsInventoryOpen) cachedInventory.ToggleInventory();
+
+            Time.timeScale = 0f;
             HideHint();
             HideSubtitle();
+            CherzoAudioManager.Instance?.PlayAccessResult(false);
             ShowOutcomeModal(
                 false,
-                "[!] FACILITY LOCKDOWN",
-                "LOCKDOWN INITIATED",
-                "Facility timer expired. Security protocols remain active.",
-                "TIME REMAINING: 00:00",
+                caught ? "[!] RESCUE FAILED" : "[!] FACILITY LOCKDOWN",
+                caught ? "TAKEN DOWN" : "LOCKDOWN INITIATED",
+                caught ? "Laras struck you three times before you could deliver the antidote."
+                    : "Facility timer expired. Security protocols remain active.",
+                caught ? "HITS TAKEN: 3 / 3" : "TIME REMAINING: 00:00",
                 "TRY AGAIN");
 
             FindFirstObjectByType<PlayerInputScript>()?.ClearMovementState();
@@ -1117,7 +1222,7 @@ namespace GameDevelopmentProject.UI
         public void ReturnToMainMenu()
         {
             Time.timeScale = 1f;
-            SceneManager.LoadScene("MainMenuScene");
+            MainMenuController.ReturnFromGameplay();
         }
     }
 }

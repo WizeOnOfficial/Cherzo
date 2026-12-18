@@ -69,11 +69,27 @@ namespace GameDevelopmentProject.Quest.Uas
         public int ActiveModules { get; private set; }
         public bool NotebookRead { get; private set; }
         public bool AntidoteCrafted { get; private set; }
-        public int CollectedSamples { get; private set; }
+        private IInventoryQuery inventory;
+        private IInventoryCommand commands;
 
-        private readonly HashSet<UasQuestItem> questItems = new HashSet<UasQuestItem>();
+        public void BindInventory(IInventoryQuery inventory, IInventoryCommand commands)
+        {
+            this.inventory = inventory;
+            this.commands = commands;
+        }
 
-        public bool HasItem(UasQuestItem item) => questItems.Contains(item);
+        public int CollectedSamples
+        {
+            get
+            {
+                int count = 0;
+                foreach (var sample in UasQuestItems.Samples)
+                    if (HasItem(sample)) count++;
+                return count;
+            }
+        }
+
+        public bool HasItem(UasQuestItem item) => inventory != null && inventory.HasItem(UasQuestItems.Id(item));
 
         public bool CompleteUts()
         {
@@ -182,9 +198,9 @@ namespace GameDevelopmentProject.Quest.Uas
 
         public bool Collect(UasQuestItem item)
         {
-            if (!CanCollect(item)) return false;
-            questItems.Add(item);
-            if (UasQuestItems.IsSample(item)) CollectedSamples++;
+            if (commands == null || !CanCollect(item)) return false;
+            if (commands.AddItem(UasQuestItems.Id(item)) != InventoryMutationResult.Success || !HasItem(item))
+                return false;
             if (HasItem(UasQuestItem.Antidote) && HasItem(UasQuestItem.DeliveryDevice))
                 Phase = UasPhase.RescueReturn;
             return true;
@@ -226,7 +242,8 @@ namespace GameDevelopmentProject.Quest.Uas
         public bool DeliverAntidote()
         {
             if (Phase != UasPhase.RescueEncounter || !HasItem(UasQuestItem.DeliveryDevice) ||
-                !questItems.Remove(UasQuestItem.Antidote)) return false;
+                !HasItem(UasQuestItem.Antidote) ||
+                commands.RemoveItem(UasQuestItems.Id(UasQuestItem.Antidote)) != InventoryMutationResult.Success) return false;
             Phase = UasPhase.Ending;
             return true;
         }

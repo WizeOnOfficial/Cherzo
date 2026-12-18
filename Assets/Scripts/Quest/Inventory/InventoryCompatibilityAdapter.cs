@@ -105,6 +105,18 @@ namespace GameDevelopmentProject.Quest
             return InventoryMutationResult.Success;
         }
 
+        internal void RegisterRuntimeItem(InventoryItemData item)
+        {
+            EnsureReferences();
+            if (item == null || string.IsNullOrEmpty(item.id)) return;
+            for (int i = 0; i < itemDefinitions.Length; i++)
+            {
+                if (itemDefinitions[i] != null && itemDefinitions[i].id == item.id) return;
+            }
+            System.Array.Resize(ref itemDefinitions, itemDefinitions.Length + 1);
+            itemDefinitions[^1] = item;
+        }
+
         private void Awake()
         {
             EnsureReferences();

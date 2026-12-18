@@ -1,3 +1,4 @@
+using GameDevelopmentProject.Cutscene;
 using DefaultNamespace;
 using UnityEngine;
 
@@ -7,6 +8,7 @@ namespace GameDevelopmentProject.Quest
     {
         [SerializeField] private GameplayEventHub eventHub;
 
+        private bool repairPending;
         public bool IsAvailable { get; private set; }
         public bool HasRepairedElectricalShort { get; private set; }
 
@@ -18,6 +20,8 @@ namespace GameDevelopmentProject.Quest
 
         public void Interact(InteractionController interactionController)
         {
+            var director = eventHub != null ? eventHub.GetComponent<GameplayCutsceneController>() : null;
+            if (director != null && director.Playing) return;
             if (eventHub == null)
             {
                 Debug.LogError(
@@ -48,6 +52,19 @@ namespace GameDevelopmentProject.Quest
                 return;
             }
 
+            if (repairPending) return;
+            repairPending = true;
+            if (director == null || !director.Play(GameplayShot.PowerRestored, interactionController,
+                transform, RestorePower))
+            {
+                RestorePower();
+            }
+        }
+
+        private void RestorePower()
+        {
+            if (this == null || eventHub == null) return;
+            repairPending = false;
             HasRepairedElectricalShort = true;
             Debug.Log("Electrical short repaired successfully. Power is restored.", this);
             eventHub.PublishInteractionCompleted(

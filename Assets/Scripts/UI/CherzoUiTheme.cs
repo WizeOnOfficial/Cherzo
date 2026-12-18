@@ -385,6 +385,7 @@ namespace GameDevelopmentProject.UI
             cb.fadeDuration = 0.08f;
             button.colors = cb;
 
+            button.onClick.AddListener(() => Audio.CherzoAudioManager.Instance?.PlayUiClick());
             if (onClick != null)
             {
                 button.onClick.AddListener(onClick);

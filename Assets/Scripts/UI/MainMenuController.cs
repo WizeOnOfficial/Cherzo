@@ -32,14 +32,31 @@ namespace GameDevelopmentProject.UI
         private const float DefaultVolume = 1.0f;
         private const float DefaultSensitivity = 0.34f;
 
+        private static bool hasShownLaunchSplash;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetLaunchSplashState()
+        {
+            hasShownLaunchSplash = false;
+        }
+
+        internal static void ReturnFromGameplay()
+        {
+            // A session can also start directly in gameplay in the Editor.
+            hasShownLaunchSplash = true;
+            SceneManager.LoadScene("MainMenuScene");
+        }
+
         private float masterVolume = DefaultVolume;
         private float mouseSensitivity = DefaultSensitivity;
         private int qualityLevel = 2;
         private bool isFullscreen = true;
+        private bool isIntroSplashActive;
         private bool isLoadingScene;
         private bool isClosingModal;
 
         private GameObject uiRoot;
+        private GameObject introSplashOverlay;
         private GameObject optionsModalScrim;
         private GameObject optionsModalCard;
         private CanvasGroup optionsModalGroup;
@@ -74,7 +91,7 @@ namespace GameDevelopmentProject.UI
 
         private void Start()
         {
-            if (defaultPlayVisual != null)
+            if (!isIntroSplashActive && defaultPlayVisual != null)
             {
                 defaultPlayVisual.SetHighlighted(true, true);
                 if (EventSystem.current != null)
@@ -86,7 +103,7 @@ namespace GameDevelopmentProject.UI
 
         private void Update()
         {
-            if (isLoadingScene) return;
+            if (isIntroSplashActive || isLoadingScene) return;
 
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
@@ -178,6 +195,182 @@ namespace GameDevelopmentProject.UI
             BuildOptionsModal(rootRt);
             BuildCreditsModal(rootRt);
             BuildLoadingOverlay(rootRt);
+            if (!hasShownLaunchSplash)
+            {
+                BuildAndStartIntroSplash(rootRt);
+            }
+        }
+
+        private void BuildAndStartIntroSplash(RectTransform rootRt)
+        {
+            Texture2D logoTex = Resources.Load<Texture2D>("UI/LogoUMNInformatics");
+            if (logoTex == null)
+            {
+                hasShownLaunchSplash = true;
+                return;
+            }
+
+            hasShownLaunchSplash = true;
+            isIntroSplashActive = true;
+
+            Image overlayBg = CherzoUiTheme.CreateImage(rootRt, "IntroSplashOverlay", new Color(0.028f, 0.035f, 0.048f, 1f));
+            CherzoUiTheme.StretchFull(overlayBg.rectTransform);
+            overlayBg.raycastTarget = true;
+            introSplashOverlay = overlayBg.gameObject;
+
+            CanvasGroup overlayGroup = introSplashOverlay.AddComponent<CanvasGroup>();
+            overlayGroup.alpha = 1f;
+            overlayGroup.blocksRaycasts = true;
+            overlayGroup.interactable = true;
+
+            RectTransform logoContainer = CherzoUiTheme.CreateRect(overlayBg.rectTransform, "IntroSplashLogoBox");
+            logoContainer.anchorMin = new Vector2(0.5f, 0.5f);
+            logoContainer.anchorMax = new Vector2(0.5f, 0.5f);
+            logoContainer.pivot = new Vector2(0.5f, 0.5f);
+            logoContainer.anchoredPosition = Vector2.zero;
+            logoContainer.sizeDelta = new Vector2(820f, 600f);
+            logoContainer.localScale = Vector3.one * 0.95f;
+
+            CanvasGroup logoGroup = logoContainer.gameObject.AddComponent<CanvasGroup>();
+            logoGroup.alpha = 0f;
+
+            RectTransform logoImgRt = CherzoUiTheme.CreateRect(logoContainer, "IntroSplashLogoImage");
+            CherzoUiTheme.StretchFull(logoImgRt);
+            RawImage logoImg = logoImgRt.gameObject.AddComponent<RawImage>();
+            logoImg.texture = logoTex;
+            logoImg.color = Color.white;
+            logoImg.raycastTarget = false;
+
+            AspectRatioFitter fitter = logoImgRt.gameObject.AddComponent<AspectRatioFitter>();
+            fitter.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            fitter.aspectRatio = logoTex.width / (float)Mathf.Max(1, logoTex.height);
+
+            StartCoroutine(PlayIntroSplashRoutine(overlayGroup, logoGroup, logoContainer));
+        }
+
+        private IEnumerator PlayIntroSplashRoutine(CanvasGroup overlayGroup, CanvasGroup logoGroup, RectTransform logoContainer)
+        {
+            const float initialDelay = 0.20f;
+            const float fadeInDur = 0.75f;
+            const float holdDur = 1.85f;
+            const float fadeOutDur = 0.40f;
+            const float overlayFadeDur = 0.55f;
+            const float minTimeBeforeSkip = 0.65f;
+
+            float totalElapsed = 0f;
+            bool skipRequested = false;
+
+            static bool HasSkipInput()
+            {
+                if (Keyboard.current != null &&
+                    (Keyboard.current.spaceKey.wasPressedThisFrame ||
+                     Keyboard.current.enterKey.wasPressedThisFrame ||
+                     Keyboard.current.numpadEnterKey.wasPressedThisFrame ||
+                     Keyboard.current.escapeKey.wasPressedThisFrame))
+                {
+                    return true;
+                }
+                if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+                {
+                    return true;
+                }
+                return false;
+            }
+
+            float t = 0f;
+            while (t < initialDelay)
+            {
+                float dt = Time.unscaledDeltaTime;
+                t += dt;
+                totalElapsed += dt;
+                yield return null;
+            }
+
+            t = 0f;
+            while (t < fadeInDur && !skipRequested)
+            {
+                float dt = Time.unscaledDeltaTime;
+                t += dt;
+                totalElapsed += dt;
+                float p = Mathf.Clamp01(t / fadeInDur);
+                float smooth = Mathf.SmoothStep(0f, 1f, p);
+                if (logoGroup != null) logoGroup.alpha = smooth;
+                if (logoContainer != null) logoContainer.localScale = Vector3.one * Mathf.Lerp(0.95f, 1.00f, smooth);
+                if (totalElapsed >= minTimeBeforeSkip && HasSkipInput())
+                {
+                    skipRequested = true;
+                    break;
+                }
+                yield return null;
+            }
+
+            if (!skipRequested)
+            {
+                if (logoGroup != null) logoGroup.alpha = 1f;
+                if (logoContainer != null) logoContainer.localScale = Vector3.one;
+
+                t = 0f;
+                while (t < holdDur)
+                {
+                    float dt = Time.unscaledDeltaTime;
+                    t += dt;
+                    totalElapsed += dt;
+                    if (totalElapsed >= minTimeBeforeSkip && HasSkipInput())
+                    {
+                        break;
+                    }
+                    yield return null;
+                }
+            }
+
+            float startLogoAlpha = logoGroup != null ? logoGroup.alpha : 1f;
+            Vector3 startLogoScale = logoContainer != null ? logoContainer.localScale : Vector3.one;
+            t = 0f;
+            while (t < fadeOutDur)
+            {
+                t += Time.unscaledDeltaTime;
+                float p = Mathf.Clamp01(t / fadeOutDur);
+                float smooth = Mathf.SmoothStep(0f, 1f, p);
+                if (logoGroup != null) logoGroup.alpha = Mathf.Lerp(startLogoAlpha, 0f, smooth);
+                if (logoContainer != null) logoContainer.localScale = Vector3.Lerp(startLogoScale, Vector3.one * 1.015f, smooth);
+                yield return null;
+            }
+            if (logoGroup != null) logoGroup.alpha = 0f;
+
+            t = 0f;
+            while (t < overlayFadeDur)
+            {
+                t += Time.unscaledDeltaTime;
+                float p = Mathf.Clamp01(t / overlayFadeDur);
+                float alpha = Mathf.Lerp(1f, 0f, Mathf.SmoothStep(0f, 1f, p));
+                if (overlayGroup != null)
+                {
+                    overlayGroup.alpha = alpha;
+                    if (alpha < 0.25f)
+                    {
+                        overlayGroup.blocksRaycasts = false;
+                        overlayGroup.interactable = false;
+                    }
+                }
+                yield return null;
+            }
+
+            if (introSplashOverlay != null)
+            {
+                Destroy(introSplashOverlay);
+                introSplashOverlay = null;
+            }
+
+            isIntroSplashActive = false;
+
+            if (defaultPlayVisual != null)
+            {
+                defaultPlayVisual.SetHighlighted(true, true);
+                if (EventSystem.current != null)
+                {
+                    EventSystem.current.SetSelectedGameObject(defaultPlayVisual.gameObject);
+                }
+            }
         }
 
         private static void BuildBackdrop(RectTransform rootRt)
@@ -508,11 +701,11 @@ namespace GameDevelopmentProject.UI
                 out creditsModalGroup,
                 out RectTransform contentRt);
 
-            (string name, string nim, string role)[] members =
+            (string name, string nim)[] members =
             {
-                ("Alfred Wilson Kwan", "00000105204", "GAMEPLAY & QUEST ARCHITECTURE"),
-                ("Aurick Tantyrone", "00000109253", "LEVEL ENVIRONMENT & 3D INTEGRATION"),
-                ("Victor Chandra", "00000108273", "SYSTEMS, INTERACTION & TECHNICAL ART")
+                ("Alfred Wilson Kwan", "00000105204"),
+                ("Aurick Tantyrone", "00000109253"),
+                ("Victor Chandra", "00000108273")
             };
 
             for (int i = 0; i < members.Length; i++)
@@ -537,18 +730,10 @@ namespace GameDevelopmentProject.UI
                 TextMeshProUGUI nameTmp = CherzoUiTheme.CreateText(
                     cardRt, "Name", members[i].name, CherzoUiTheme.Cinzel, 24f,
                     CherzoUiTheme.PrimaryText, TextAlignmentOptions.Left, 1.5f);
-                nameTmp.rectTransform.anchorMin = new Vector2(0f, 0.45f);
+                nameTmp.rectTransform.anchorMin = new Vector2(0f, 0f);
                 nameTmp.rectTransform.anchorMax = new Vector2(0.68f, 1f);
                 nameTmp.rectTransform.offsetMin = new Vector2(22f, 0f);
-                nameTmp.rectTransform.offsetMax = new Vector2(0f, -8f);
-
-                TextMeshProUGUI roleTmp = CherzoUiTheme.CreateText(
-                    cardRt, "Role", members[i].role, CherzoUiTheme.Sans, 13f,
-                    CherzoUiTheme.MutedText, TextAlignmentOptions.Left, 2f);
-                roleTmp.rectTransform.anchorMin = new Vector2(0f, 0f);
-                roleTmp.rectTransform.anchorMax = new Vector2(0.68f, 0.48f);
-                roleTmp.rectTransform.offsetMin = new Vector2(22f, 8f);
-                roleTmp.rectTransform.offsetMax = Vector2.zero;
+                nameTmp.rectTransform.offsetMax = Vector2.zero;
 
                 TextMeshProUGUI nimTmp = CherzoUiTheme.CreateText(
                     cardRt, "NIM", members[i].nim, CherzoUiTheme.RedactionBold, 20f,
@@ -895,7 +1080,7 @@ namespace GameDevelopmentProject.UI
 
         public void OnPlayClicked()
         {
-            if (isLoadingScene) return;
+            if (isIntroSplashActive || isLoadingScene) return;
             StartCoroutine(LoadGameplaySceneAsync());
         }
 
@@ -930,7 +1115,7 @@ namespace GameDevelopmentProject.UI
 
         public void OnOptionsClicked()
         {
-            if (isLoadingScene || isClosingModal) return;
+            if (isIntroSplashActive || isLoadingScene || isClosingModal) return;
             if (creditsModalScrim != null) creditsModalScrim.SetActive(false);
 
             RefreshOptionsVisuals();
@@ -943,7 +1128,7 @@ namespace GameDevelopmentProject.UI
 
         public void OnCreditsClicked()
         {
-            if (isLoadingScene || isClosingModal) return;
+            if (isIntroSplashActive || isLoadingScene || isClosingModal) return;
             if (optionsModalScrim != null) optionsModalScrim.SetActive(false);
 
             if (creditsModalScrim != null)

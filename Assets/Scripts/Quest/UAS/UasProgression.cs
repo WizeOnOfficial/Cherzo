@@ -16,6 +16,7 @@ namespace GameDevelopmentProject.Quest.Uas
         [SerializeField] private UasQuestPickup antidotePickup;
 
         private readonly UasRunState state = new UasRunState();
+        private InventoryCompatibilityAdapter inventory;
         private bool controlRoomAuthorized;
 
         public bool WaitingForControlRoomEntry => state.Phase == UasPhase.AwaitEntry;
@@ -23,17 +24,22 @@ namespace GameDevelopmentProject.Quest.Uas
         internal UasEvidence Evidence => state.Evidence;
         internal bool MachineryManualRead => state.MachineryManualRead;
         internal int ActiveModules => state.ActiveModules;
+        internal SlidingDoorController LabSlide => labDoor != null ? labDoor.GetComponent<SlidingDoorController>() : null;
+        internal Transform DeliveryDevice { get; set; }
         internal bool FacilityStabilized => ActiveModules == 3;
         internal string CurrentObjective => hud != null ? hud.CurrentObjective : string.Empty;
         internal bool NotebookRead => state.NotebookRead;
         internal bool AntidoteCrafted => state.AntidoteCrafted;
         internal string Pressure => FacilityStabilized ? "STABLE" : ActiveModules > 0 ? "FALLING" : "CRITICAL";
+        internal Transform AntidoteTransform => antidotePickup != null ? antidotePickup.transform : null;
 
         private void Awake()
         {
-            if (eventHub == null || hud == null || controlRoomDoor == null || labDoor == null || antidotePickup == null)
+            inventory = GetComponent<InventoryCompatibilityAdapter>();
+            state.BindInventory(inventory, inventory);
+            if (inventory == null || eventHub == null || hud == null || controlRoomDoor == null || labDoor == null || antidotePickup == null)
             {
-                Debug.LogError("UAS progression requires the event hub, HUD, both doors and the antidote pickup.", this);
+                Debug.LogError("UAS progression requires the inventory adapter, event hub, HUD, both doors and the antidote pickup.", this);
                 enabled = false;
                 return;
             }
@@ -102,7 +108,6 @@ namespace GameDevelopmentProject.Quest.Uas
                 access.Result != GameplayInteractionResult.Success) return;
 
             controlRoomAuthorized = true;
-            hud.SetCountdownPaused(true);
             if (controlRoomDoor.IsOpen) OnControlRoomDoorOpened();
         }
 
@@ -167,10 +172,12 @@ namespace GameDevelopmentProject.Quest.Uas
         }
 
         internal bool HasItem(UasQuestItem item) => state.HasItem(item);
-        internal bool CanCollect(UasQuestItem item) => state.CanCollect(item);
+        internal bool CanCollect(UasQuestItem item) => isActiveAndEnabled && inventory != null && state.CanCollect(item);
 
-        internal bool TryCollect(UasQuestItem item)
+        internal bool TryCollect(UasQuestItem item, InventoryItemData definition)
         {
+            if (definition == null || definition.id != UasQuestItems.Id(item) || !CanCollect(item)) return false;
+            inventory.RegisterRuntimeItem(definition);
             if (!state.Collect(item)) return false;
             UpdateObjective();
             return true;
@@ -197,6 +204,7 @@ namespace GameDevelopmentProject.Quest.Uas
         internal bool DeliverAntidote()
         {
             if (!state.DeliverAntidote()) return false;
+            hud.CompleteMissionCountdown(hideTimerPill: false);
             UpdateObjective();
             return true;
         }
@@ -204,6 +212,7 @@ namespace GameDevelopmentProject.Quest.Uas
         internal bool CompleteMission()
         {
             if (!state.CompleteMission()) return false;
+            hud.CompleteMissionCountdown(hideTimerPill: true);
             UpdateObjective();
             return true;
         }
@@ -213,53 +222,26 @@ namespace GameDevelopmentProject.Quest.Uas
 
         private void UpdateObjective()
         {
-            string phaseTag;
             Color phaseAccent;
             switch (Phase)
             {
-                case UasPhase.AwaitEntry:
-                    phaseTag = "PHASE 02 // CONTROL ROOM";
-                    phaseAccent = CherzoUiTheme.Tungsten;
-                    break;
-                case UasPhase.Evidence:
-                    phaseTag = "QUEST 1 // DATA VERIFICATION";
-                    phaseAccent = CherzoUiTheme.Tungsten;
-                    break;
-                case UasPhase.Diagnostics:
-                    phaseTag = "QUEST 1 // DIAGNOSTICS";
-                    phaseAccent = CherzoUiTheme.Tungsten;
-                    break;
-                case UasPhase.Machinery:
-                    phaseTag = "QUEST 2 // STABILIZATION";
-                    phaseAccent = CherzoUiTheme.Tungsten;
-                    break;
                 case UasPhase.Report:
-                    phaseTag = "QUEST 2 // EMERGENCY REPORT";
-                    phaseAccent = CherzoUiTheme.LabCyan;
-                    break;
                 case UasPhase.Craft:
-                    phaseTag = "QUEST 3 // LAB SYNTHESIS";
                     phaseAccent = CherzoUiTheme.LabCyan;
                     break;
                 case UasPhase.RescueReturn:
-                    phaseTag = "QUEST 4 // EXTRACTION";
-                    phaseAccent = CherzoUiTheme.Crimson;
-                    break;
                 case UasPhase.RescueEncounter:
-                    phaseTag = "QUEST 4 // RESCUE ENCOUNTER";
                     phaseAccent = CherzoUiTheme.Crimson;
                     break;
                 case UasPhase.Ending:
                 case UasPhase.Completed:
-                    phaseTag = "MISSION COMPLETE";
                     phaseAccent = CherzoUiTheme.Verified;
                     break;
                 default:
-                    phaseTag = "ACTIVE OBJECTIVE";
                     phaseAccent = CherzoUiTheme.Tungsten;
                     break;
             }
-            hud.SetPhaseTag(phaseTag, phaseAccent);
+            hud.SetPhaseTag("OBJECTIVE", phaseAccent);
 
             string objective = Phase switch
             {
@@ -278,8 +260,8 @@ namespace GameDevelopmentProject.Quest.Uas
                 UasPhase.Craft when !AntidoteCrafted => "Use the notebook to select three compatible samples in the synthesizer.",
                 UasPhase.Craft when !HasItem(UasQuestItem.Antidote) => "Synthesis complete. Collect Chelator-X from the output tray.",
                 UasPhase.Craft => "Find and take the Delivery Device at the lab cabinet.",
-                UasPhase.RescueReturn => "Return to Laras in the Control Room with the antidote and Delivery Device.",
-                UasPhase.RescueEncounter => "Stay clear of Laras, then approach when the rescue window opens.",
+                UasPhase.RescueReturn => "Equip the Delivery Device from your backpack and return to Laras in the Control Room.",
+                UasPhase.RescueEncounter => "Equip the Delivery Device and approach Laras during recovery.",
                 UasPhase.Ending or UasPhase.Completed => "Mission completed.",
                 _ => string.Empty
             };

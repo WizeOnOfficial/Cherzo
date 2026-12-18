@@ -13,7 +13,7 @@ public class PhysicsPickup : MonoBehaviour, IPickupable
     public string InteractMsg =>
         inventoryAcquisition == null || inventoryAcquisition.AcquisitionGate == null ||
         inventoryAcquisition.AcquisitionGate.CanAcquire(out _)
-            ? "Press E to Pickup"
+            ? "Press E to Pick Up"
             : inventoryAcquisition.AcquisitionGate.DeniedPrompt;
 
     private void Awake()

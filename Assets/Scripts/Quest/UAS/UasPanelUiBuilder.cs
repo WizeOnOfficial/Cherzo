@@ -167,7 +167,7 @@ namespace GameDevelopmentProject.Quest.Uas
             if (rt != null) iTween.Stop(rt.gameObject);
         }
 
-        public void UpdateRescueHud(bool active, float timeRemaining, string status)
+        public void UpdateRescueHud(bool active, float timeRemaining, string status, int hits = 0)
         {
             if (rescueHudRoot == null) return;
             if (rescueHudRoot.gameObject.activeSelf != active)
@@ -178,11 +178,12 @@ namespace GameDevelopmentProject.Quest.Uas
 
             if (rescueHudHeader != null)
             {
-                rescueHudHeader.text = $"[!] RESCUE WINDOW  //  {Mathf.CeilToInt(Mathf.Max(0f, timeRemaining))}s REMAINING   ·   [P / ESC] PAUSE";
+                rescueHudHeader.text = $"RESCUE   /   {Mathf.CeilToInt(Mathf.Max(0f, timeRemaining))}s     HITS   {hits}/{UasRescueController.HitLimit}     [ESC] PAUSE";
             }
             if (rescueHudBody != null)
             {
                 rescueHudBody.text = status ?? string.Empty;
+                rescueHudBody.color = hits >= 2 ? CherzoUiTheme.Tungsten : CherzoUiTheme.PrimaryText;
             }
         }
 
@@ -192,6 +193,12 @@ namespace GameDevelopmentProject.Quest.Uas
 
             if (!animate || activeWindowRoot == null)
             {
+                if (activeWindowRoot != null)
+                {
+                    iTween.Stop(activeWindowRoot.gameObject);
+                    CanvasGroup instantCg = activeWindowRoot.GetComponent<CanvasGroup>();
+                    if (instantCg != null) instantCg.alpha = 1f;
+                }
                 SetAllViewsInactive();
                 modalCanvas.gameObject.SetActive(false);
                 activeWindowRoot = null;
@@ -206,6 +213,7 @@ namespace GameDevelopmentProject.Quest.Uas
                 if (activeWindowRoot == null)
                 {
                     SetAllViewsInactive();
+                    if (cg != null) cg.alpha = 1f;
                     if (modalCanvas != null) modalCanvas.gameObject.SetActive(false);
                 }
             }, 0.14f);
@@ -294,6 +302,17 @@ namespace GameDevelopmentProject.Quest.Uas
 
         private void ActivateWindow(RectTransform targetRoot, bool animateOpen)
         {
+            if (targetRoot == null) return;
+
+            iTween.Stop(targetRoot.gameObject);
+            CanvasGroup cg = targetRoot.GetComponent<CanvasGroup>();
+            if (cg != null)
+            {
+                cg.alpha = 1f;
+                cg.interactable = true;
+                cg.blocksRaycasts = true;
+            }
+
             if (activeWindowRoot != targetRoot)
             {
                 SetAllViewsInactive();
@@ -303,7 +322,6 @@ namespace GameDevelopmentProject.Quest.Uas
                 targetRoot.localScale = Vector3.one;
                 if (animateOpen)
                 {
-                    CanvasGroup cg = targetRoot.GetComponent<CanvasGroup>();
                     CherzoUiITween.AnimatePanelOpen(targetRoot.gameObject, cg, 0.20f);
                 }
             }
@@ -334,8 +352,8 @@ namespace GameDevelopmentProject.Quest.Uas
             rescueHudRoot.anchorMin = new Vector2(0.5f, 1f);
             rescueHudRoot.anchorMax = new Vector2(0.5f, 1f);
             rescueHudRoot.pivot = new Vector2(0.5f, 1f);
-            rescueHudRoot.anchoredPosition = new Vector2(0f, -24f);
-            rescueHudRoot.sizeDelta = new Vector2(620f, 76f);
+            rescueHudRoot.anchoredPosition = new Vector2(0f, -104f);
+            rescueHudRoot.sizeDelta = new Vector2(680f, 88f);
 
             Image bg = CherzoUiTheme.CreateImage(rescueHudRoot, "Bg", CherzoUiTheme.Recessed);
             CherzoUiTheme.StretchFull(bg.rectTransform);
@@ -352,7 +370,7 @@ namespace GameDevelopmentProject.Quest.Uas
                 "Header",
                 "[!] RESCUE WINDOW",
                 CherzoUiTheme.RedactionBold,
-                12f,
+                14f,
                 CherzoUiTheme.Crimson,
                 TextAlignmentOptions.Center,
                 2.5f);
@@ -360,20 +378,20 @@ namespace GameDevelopmentProject.Quest.Uas
             rescueHudHeader.rectTransform.anchorMax = new Vector2(1f, 1f);
             rescueHudHeader.rectTransform.pivot = new Vector2(0.5f, 1f);
             rescueHudHeader.rectTransform.anchoredPosition = new Vector2(0f, -10f);
-            rescueHudHeader.rectTransform.sizeDelta = new Vector2(-24f, 18f);
+            rescueHudHeader.rectTransform.sizeDelta = new Vector2(-24f, 22f);
 
             rescueHudBody = CherzoUiTheme.CreateText(
                 rescueHudRoot,
                 "Body",
                 string.Empty,
                 CherzoUiTheme.Sans,
-                15f,
+                18.5f,
                 CherzoUiTheme.PrimaryText,
                 TextAlignmentOptions.Center);
             rescueHudBody.rectTransform.anchorMin = new Vector2(0f, 0f);
             rescueHudBody.rectTransform.anchorMax = new Vector2(1f, 1f);
             rescueHudBody.rectTransform.offsetMin = new Vector2(20f, 8f);
-            rescueHudBody.rectTransform.offsetMax = new Vector2(-20f, -32f);
+            rescueHudBody.rectTransform.offsetMax = new Vector2(-20f, -36f);
 
             rescueHudRoot.gameObject.SetActive(false);
         }
@@ -842,7 +860,7 @@ namespace GameDevelopmentProject.Quest.Uas
 
             docBodyLabel = CherzoUiTheme.CreateText(
                 docRoot, "Body", string.Empty,
-                CherzoUiTheme.Sans, 17f, CherzoUiTheme.PaperInk, TextAlignmentOptions.TopLeft);
+                CherzoUiTheme.Sans, 19f, CherzoUiTheme.PaperInk, TextAlignmentOptions.TopLeft);
             docBodyLabel.rectTransform.anchorMin = new Vector2(0f, 0f);
             docBodyLabel.rectTransform.anchorMax = new Vector2(1f, 1f);
             docBodyLabel.rectTransform.offsetMin = new Vector2(38f, 165f);
@@ -904,7 +922,7 @@ namespace GameDevelopmentProject.Quest.Uas
 
             docFooterNoteLabel = CherzoUiTheme.CreateText(
                 noteBox, "Note", string.Empty,
-                CherzoUiTheme.Sans, 14f, CherzoUiTheme.PaperInk, TextAlignmentOptions.Left);
+                CherzoUiTheme.Sans, 16f, CherzoUiTheme.PaperInk, TextAlignmentOptions.Left);
             CherzoUiTheme.StretchFull(docFooterNoteLabel.rectTransform, 14f);
             docFooterNoteLabel.textWrappingMode = TextWrappingModes.Normal;
 
@@ -1097,7 +1115,7 @@ namespace GameDevelopmentProject.Quest.Uas
                 codeLbl.rectTransform.offsetMax = Vector2.zero;
 
                 TextMeshProUGUI stateLbl = CherzoUiTheme.CreateText(
-                    rt, "State", "[○] STANDBY",
+                    rt, "State", "STANDBY",
                     CherzoUiTheme.RedactionBold, 14f, CherzoUiTheme.MutedText, TextAlignmentOptions.Center, 2f);
                 stateLbl.rectTransform.anchorMin = new Vector2(0f, 0.12f);
                 stateLbl.rectTransform.anchorMax = new Vector2(1f, 0.40f);
@@ -1328,7 +1346,7 @@ namespace GameDevelopmentProject.Quest.Uas
             overlayTitleLabel = CherzoUiTheme.CreateText(
                 overlayRoot, "Title", "OPERATION PAUSED",
                 CherzoUiTheme.Cinzel, 30f, CherzoUiTheme.PrimaryText, TextAlignmentOptions.Left, 2f);
-            CherzoUiTheme.AnchorTopStretch(overlayTitleLabel.rectTransform, 54f, 40f, 32f, 140f);
+            CherzoUiTheme.AnchorTopStretch(overlayTitleLabel.rectTransform, 48f, 56f, 32f, 140f);
 
             overlayCloseButton = CherzoUiTheme.CreateStyledButton(
                 overlayRoot, "CloseButton", "[ESC]",
@@ -1361,9 +1379,9 @@ namespace GameDevelopmentProject.Quest.Uas
 
             string[] seals =
             {
-                "[✓]  HYDRA CONTROLLER INTEGRITY VERIFIED",
-                "[✓]  FACILITY COOLING & PRESSURE STABILIZED",
-                "[✓]  DR. LARAS COUNTERAGENT ADMINISTERED"
+                "01   HYDRA CONTROLLER VERIFIED",
+                "02   COOLING AND PRESSURE STABLE",
+                "03   CHELATOR-X DELIVERED"
             };
             for (int i = 0; i < 3; i++)
             {
@@ -1380,11 +1398,13 @@ namespace GameDevelopmentProject.Quest.Uas
                 TextMeshProUGUI sTxt = CherzoUiTheme.CreateText(
                     sealRow, "Txt", seals[i],
                     CherzoUiTheme.RedactionBold, 14f, CherzoUiTheme.PrimaryText, TextAlignmentOptions.Left, 1.5f);
-                CherzoUiTheme.StretchFull(sTxt.rectTransform, 14f);
+                CherzoUiTheme.StretchFull(sTxt.rectTransform);
+                sTxt.rectTransform.offsetMin = new Vector2(14f, 0f);
+                sTxt.rectTransform.offsetMax = new Vector2(-14f, 0f);
             }
 
             overlayEpigraphLabel = CherzoUiTheme.CreateText(
-                overlayRoot, "Epigraph", "\"Technology is a tool. Verification is a responsibility.\"",
+                overlayRoot, "Epigraph", "The chase is over. Laras is breathing steadily.",
                 CherzoUiTheme.RedactionItalic, 17f, CherzoUiTheme.Tungsten, TextAlignmentOptions.Center);
             overlayEpigraphLabel.rectTransform.anchorMin = new Vector2(0f, 0f);
             overlayEpigraphLabel.rectTransform.anchorMax = new Vector2(1f, 0f);
@@ -1668,7 +1688,7 @@ namespace GameDevelopmentProject.Quest.Uas
                 moduleButtons[i].interactable = unlocked;
                 moduleButtons[i].GetComponent<Image>().color = active ? CherzoUiTheme.VerifiedWash : CherzoUiTheme.Recessed;
                 moduleAccents[i].color = active ? CherzoUiTheme.Verified : CherzoUiTheme.Stroke;
-                moduleStateLabels[i].text = active ? "[✓] ACTIVE" : "[○] STANDBY";
+                moduleStateLabels[i].text = active ? "ACTIVE" : "STANDBY";
                 moduleStateLabels[i].color = active ? CherzoUiTheme.Verified : CherzoUiTheme.MutedText;
             }
 
@@ -1797,7 +1817,7 @@ namespace GameDevelopmentProject.Quest.Uas
                     overlayKickerLabel.text = "CHERZO  //  ADMINISTERING COUNTERAGENT";
                     overlayKickerLabel.color = CherzoUiTheme.Verified;
                     overlayTitleLabel.text = "ANTIDOTE DELIVERED";
-                    overlayBodyLabel.text = "Counteragent accepted. Stand by for Laras's stabilization telemetry.";
+                    overlayBodyLabel.text = "Chelator-X administered. Monitoring the response.";
                     overlayPrimaryButton.gameObject.SetActive(false);
                     overlaySecondaryButton.gameObject.SetActive(false);
                     overlayTertiaryButton.gameObject.SetActive(false);
@@ -1807,8 +1827,8 @@ namespace GameDevelopmentProject.Quest.Uas
                     overlayTopAccent.color = CherzoUiTheme.Verified;
                     overlayKickerLabel.text = "CHERZO  //  OPERATION CONCLUDED";
                     overlayKickerLabel.color = CherzoUiTheme.Verified;
-                    overlayTitleLabel.text = "FACILITY STABILIZED";
-                    overlayBodyLabel.text = "All verification stages completed and Dr. Laras has been stabilized.";
+                    overlayTitleLabel.text = "DR. LARAS RESCUED";
+                    overlayBodyLabel.text = "The facility is stable. Dr. Laras is recovering.";
                     SetOverlayButtonSpan(overlayPrimaryButton, 0f, 0.49f, 32f, -8f);
                     SetOverlayButtonSpan(overlayTertiaryButton, 0.51f, 1f, 8f, -32f);
                     ConfigureOverlayButton(overlayPrimaryButton, overlayPrimaryLabel, "RESTART OPERATION", CherzoUiTheme.Tungsten, () => actions.RestartRun?.Invoke());

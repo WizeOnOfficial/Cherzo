@@ -1,4 +1,5 @@
 using DefaultNamespace;
+using GameDevelopmentProject.Cutscene;
 using UnityEngine;
 
 namespace GameDevelopmentProject.Quest
@@ -9,6 +10,8 @@ namespace GameDevelopmentProject.Quest
         [SerializeField] private Quest2ObjectiveTracker quest2Tracker;
         [SerializeField] private VirtualTerminalUI terminalUI;
         [SerializeField] private VirtualTerminalCommandParser commandParser;
+
+        private readonly MaintenanceDisplay link = new();
 
         public bool IsAvailable { get; private set; }
         public bool HasConnectedHardware { get; private set; }
@@ -48,6 +51,8 @@ namespace GameDevelopmentProject.Quest
         public void Interact(InteractionController interactionController)
         {
             EnsureDependencies();
+            var director = eventHub != null ? eventHub.GetComponent<GameplayCutsceneController>() : null;
+            if (director != null && director.Playing) return;
 
             if (!IsAvailable)
             {
@@ -71,15 +76,9 @@ namespace GameDevelopmentProject.Quest
 
             if (!HasConnectedHardware)
             {
-                HasConnectedHardware = true;
-                Debug.Log("Access hardware connected to the server console successfully.", this);
-                if (eventHub != null)
-                {
-                    eventHub.PublishInteractionCompleted(
-                        QuestGameplayIds.HardwareConnection,
-                        GameplayInteractionResult.Success,
-                        "Access hardware connected.");
-                }
+                if (director != null && director.Play(GameplayShot.HardwareConnection, interactionController,
+                    transform, ConnectHardware)) return;
+                ConnectHardware();
                 return;
             }
 
@@ -99,10 +98,33 @@ namespace GameDevelopmentProject.Quest
             }
         }
 
+        private void ConnectHardware()
+        {
+            if (this == null || HasConnectedHardware) return;
+            HasConnectedHardware = true;
+            link.SetConnected();
+            Debug.Log("Access hardware connected to the server console successfully.", this);
+            if (eventHub != null)
+            {
+                eventHub.PublishInteractionCompleted(
+                    QuestGameplayIds.HardwareConnection,
+                    GameplayInteractionResult.Success,
+                    "Access hardware connected.");
+            }
+        }
+
         private void Awake()
         {
             EnsureDependencies();
         }
+
+        private void Start()
+        {
+            link.MountLink(transform);
+            if (HasConnectedHardware) link.SetConnected();
+        }
+
+        private void OnDestroy() => link.Clear();
 
         private void OnEnable()
         {

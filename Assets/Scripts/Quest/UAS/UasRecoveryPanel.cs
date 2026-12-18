@@ -1,3 +1,4 @@
+using GameDevelopmentProject.Cutscene;
 using System.Collections.Generic;
 using GameDevelopmentProject.UI;
 using UnityEngine;
@@ -12,6 +13,9 @@ namespace GameDevelopmentProject.Quest.Uas
         [SerializeField] private InventoryUI inventory;
         [SerializeField] private UasRescueController rescue;
 
+        internal GameplayCutsceneController Cutscenes { get; private set; }
+        internal bool IsPlayingCutscene => Cutscenes != null && Cutscenes.Playing;
+        private Transform machineryPanel;
         private bool isOpen;
         private UasStation station;
         private UasTerminalTab terminalTab;
@@ -58,6 +62,7 @@ namespace GameDevelopmentProject.Quest.Uas
             cachedInteraction = FindFirstObjectByType<InteractionController>();
             if (progression != null && inventory != null && rescue != null)
             {
+                Cutscenes = gameObject.AddComponent<GameplayCutsceneController>();
                 EnsureUiBuilder();
                 lastTrackedPhase = progression.Phase;
                 lastTrackedEvidence = progression.Evidence;
@@ -97,9 +102,11 @@ namespace GameDevelopmentProject.Quest.Uas
             uiBuilder = new UasPanelUiBuilder(actions);
         }
 
+        internal void RegisterMachineryPanel(Transform target) => machineryPanel = target;
+
         internal bool CanOpen(UasStation requestedStation)
         {
-            if (!isActiveAndEnabled || isOpen || progression == null || !progression.isActiveAndEnabled) return false;
+            if (!isActiveAndEnabled || isOpen || IsPlayingCutscene || progression == null || !progression.isActiveAndEnabled) return false;
             if (InventoryIsOpen || (cachedTerminal != null && cachedTerminal.IsOpen) || (cachedHud != null && cachedHud.IsGameOver))
                 return false;
 
@@ -159,6 +166,30 @@ namespace GameDevelopmentProject.Quest.Uas
 
         internal void CloseRescueOverlay() => Close();
 
+        public void ForceCloseForGameOver()
+        {
+            if (isOpen)
+            {
+                isOpen = false;
+                showingNotebook = false;
+                rescueOverlay = UasRescueOverlay.None;
+                uiBuilder?.HideModal(animate: false);
+                if (inventory != null) inventory.enabled = inventoryWasEnabled;
+                if (player != null)
+                {
+                    player.ClearMovementState();
+                    player.enabled = false;
+                }
+                if (pickup != null) pickup.enabled = false;
+                if (interaction != null)
+                {
+                    interaction.ClearInteractionText();
+                    interaction.enabled = false;
+                }
+            }
+            uiBuilder?.UpdateRescueHud(false, 0f, string.Empty);
+        }
+
         public bool TogglePause()
         {
             if (isOpen && rescueOverlay == UasRescueOverlay.Pause)
@@ -171,7 +202,7 @@ namespace GameDevelopmentProject.Quest.Uas
 
         public bool RequestPause()
         {
-            if (!isActiveAndEnabled || isOpen || InventoryIsOpen) return false;
+            if (!isActiveAndEnabled || isOpen || IsPlayingCutscene || InventoryIsOpen) return false;
             if ((cachedTerminal != null && cachedTerminal.IsOpen) || (cachedHud != null && cachedHud.IsGameOver)) return false;
             if (progression != null && progression.Phase >= UasPhase.Ending) return false;
 
@@ -257,6 +288,7 @@ namespace GameDevelopmentProject.Quest.Uas
 
         private void Update()
         {
+            if (IsPlayingCutscene) return;
             bool escapePressed = Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
             bool pauseKeyPressed = Keyboard.current != null && Keyboard.current.pKey.wasPressedThisFrame;
 #if ENABLE_LEGACY_INPUT_MANAGER
@@ -268,7 +300,10 @@ namespace GameDevelopmentProject.Quest.Uas
             {
                 if (InventoryIsOpen && escapePressed)
                 {
-                    inventory.ToggleInventory();
+                    if (inventory != null && !inventory.IsDocumentViewerOpen)
+                    {
+                        inventory.ToggleInventory();
+                    }
                     return;
                 }
 
@@ -280,6 +315,11 @@ namespace GameDevelopmentProject.Quest.Uas
             }
             else
             {
+                if (escapePressed && station == UasStation.Synthesizer && showingNotebook)
+                {
+                    HandleToggleNotebookFromSynth(false);
+                    return;
+                }
                 if ((escapePressed && CanDismiss) || (pauseKeyPressed && rescueOverlay == UasRescueOverlay.Pause))
                 {
                     Close();
@@ -288,9 +328,10 @@ namespace GameDevelopmentProject.Quest.Uas
             }
 
             uiBuilder?.UpdateRescueHud(
-                rescue != null && rescue.IsEncounterActive && !isOpen,
+                rescue != null && rescue.IsEncounterActive && !isOpen && !InventoryIsOpen &&
+                (cachedHud == null || !cachedHud.IsGameOver),
                 rescue != null ? rescue.TimeRemaining : 0f,
-                rescue != null ? rescue.Status : string.Empty);
+                rescue != null ? rescue.Status : string.Empty, rescue != null ? rescue.HitsTaken : 0);
 
             UpdateQ1ProgressiveHints();
         }
@@ -312,6 +353,7 @@ namespace GameDevelopmentProject.Quest.Uas
         {
             if (!isOpen) return;
             isOpen = false;
+            showingNotebook = false;
 
             uiBuilder?.HideModal(animate: gameObject.activeInHierarchy && !isTransitioningScene);
 
@@ -399,13 +441,16 @@ namespace GameDevelopmentProject.Quest.Uas
                 case UasBackupResult.Accepted:
                     terminalTab = UasTerminalTab.Diagnostics;
                     SetFeedback("Recovery completed. Run diagnostics to verify the result.");
+                    Audio.CherzoAudioManager.Instance?.PlayAccessResult(true);
                     SyncQ1ProgressTracker();
                     break;
                 case UasBackupResult.IncompatibleHardware:
                     SetFeedback("Hardware profile incompatible. Select a different record.", true);
+                    Audio.CherzoAudioManager.Instance?.PlayUiError();
                     break;
                 case UasBackupResult.MissingPhysicalValidation:
                     SetFeedback("Physical validation incomplete. Select a different record.", true);
+                    Audio.CherzoAudioManager.Instance?.PlayUiError();
                     break;
             }
 
@@ -418,6 +463,7 @@ namespace GameDevelopmentProject.Quest.Uas
             if (progression.RunDiagnostics())
             {
                 SetFeedback("Controller recovered. Read the Machinery Manual to stabilize pressure.");
+                Audio.CherzoAudioManager.Instance?.PlayAccessResult(true);
                 SyncQ1ProgressTracker();
                 RefreshModal(false);
                 uiBuilder?.ShowFeedbackPunch(false);
@@ -441,11 +487,22 @@ namespace GameDevelopmentProject.Quest.Uas
                     break;
                 case UasModuleResult.Reset:
                     SetFeedback("Incorrect module dependency. Review the Machinery Manual.", true);
+                    Audio.CherzoAudioManager.Instance?.PlayModuleFaultReset();
                     break;
                 case UasModuleResult.Activated:
                     SetFeedback(label + " active.");
+                    Audio.CherzoAudioManager.Instance?.PlayModuleActivate();
                     break;
                 case UasModuleResult.Stabilized:
+                    Audio.CherzoAudioManager.Instance?.PlayAccessResult(true);
+                    if (machineryPanel != null && Cutscenes != null && progression.LabSlide != null)
+                    {
+                        Close();
+                        var slide = progression.LabSlide;
+                        if (!Cutscenes.Play(GameplayShot.Machinery, interaction, machineryPanel, slide.OpenDoor, slide))
+                            slide.OpenDoor();
+                        return;
+                    }
                     SetFeedback("Pressure stable. Laboratory interlock released.");
                     break;
             }
@@ -458,6 +515,7 @@ namespace GameDevelopmentProject.Quest.Uas
         {
             progression.ResetModules();
             SetFeedback("Module sequence cleared.");
+            Audio.CherzoAudioManager.Instance?.PlayModuleFaultReset();
             RefreshModal(false);
         }
 
@@ -503,6 +561,7 @@ namespace GameDevelopmentProject.Quest.Uas
             {
                 selectedSamples.Clear();
                 SetFeedback("Synthesis complete. Collect the antidote.");
+                Audio.CherzoAudioManager.Instance?.PlaySynthComplete();
             }
             else
             {
@@ -511,6 +570,7 @@ namespace GameDevelopmentProject.Quest.Uas
                         ? "Read the Research Notebook first."
                         : "Material compatibility mismatch. Review the Research Notebook.",
                     true);
+                Audio.CherzoAudioManager.Instance?.PlayUiError();
             }
 
             RefreshModal(false);

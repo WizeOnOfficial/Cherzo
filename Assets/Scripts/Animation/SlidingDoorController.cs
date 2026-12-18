@@ -9,10 +9,10 @@ namespace GameDevelopmentProject.Animation
     {
         [Header("Slide Configuration")]
         [Tooltip("Offset in local coordinates when door is opened.")]
-        [SerializeField] private Vector3 openOffset = new Vector3(-1.6f, 0f, 0f);
+        [SerializeField] private Vector3 openOffset = new Vector3(-1.05f, 0f, 0f);
 
         [Tooltip("Duration of the sliding animation in seconds.")]
-        [SerializeField] private float slideDuration = 1.2f;
+        [SerializeField] private float slideDuration = 1.0f;
 
         [Header("Audio (Optional)")]
         [SerializeField] private AudioSource doorAudioSource;
@@ -23,6 +23,9 @@ namespace GameDevelopmentProject.Animation
         private Vector3 openedLocalPosition;
         private Coroutine activeSlideCoroutine;
         private bool isOpen;
+        private bool openingBlocked;
+
+        internal void BlockOpening() => openingBlocked = true;
 
         public bool IsOpen => isOpen;
         public event Action Opened;
@@ -52,7 +55,7 @@ namespace GameDevelopmentProject.Animation
 
         public void OpenDoor()
         {
-            if (isOpen || activeSlideCoroutine != null)
+            if (openingBlocked || isOpen || activeSlideCoroutine != null)
             {
                 return;
             }
@@ -131,6 +134,14 @@ namespace GameDevelopmentProject.Animation
             if (doorAudioSource != null && clip != null)
             {
                 doorAudioSource.PlayOneShot(clip);
+                return;
+            }
+
+            if (clip == null)
+            {
+                bool opening = Mathf.Approximately(Vector3.Distance(transform.localPosition, closedLocalPosition), 0f)
+                    || !isOpen;
+                Audio.CherzoAudioManager.Instance?.PlayDoorSlide(opening, transform.position);
             }
         }
 
@@ -159,7 +170,13 @@ namespace GameDevelopmentProject.Animation
             // In the door model's local space, openOffset.x is aligned with the door's width.
             // This guarantees that openOffset.x always slides flush along the door's wall,
             // regardless of the room, wall orientation, or world axis!
-            Vector3 worldOffset = transform.TransformDirection(openOffset);
+            Vector3 clampedOffset = openOffset;
+            if (Mathf.Abs(clampedOffset.x) > 1.15f)
+            {
+                clampedOffset.x = Mathf.Sign(clampedOffset.x) * 1.05f;
+            }
+
+            Vector3 worldOffset = transform.TransformDirection(clampedOffset);
             if (transform.parent != null)
             {
                 Vector3 parentOffset = transform.parent.InverseTransformDirection(worldOffset);

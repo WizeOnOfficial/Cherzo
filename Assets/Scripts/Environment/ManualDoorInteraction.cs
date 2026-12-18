@@ -15,7 +15,7 @@ namespace GameDevelopmentProject.Environment
         [Header("Door Configuration")]
         [SerializeField] private SlidingDoorController doorController;
         [SerializeField] private string doorDisplayName = "Door";
-        [SerializeField] private Vector3 slideOffset = new Vector3(-1.6f, 0f, 0f);
+        [SerializeField] private Vector3 slideOffset = new Vector3(-1.05f, 0f, 0f);
 
         [Header("Lock Settings (Optional)")]
         [SerializeField] private bool isLocked = false;
@@ -32,10 +32,10 @@ namespace GameDevelopmentProject.Environment
 
                 if (doorController != null && doorController.IsOpen)
                 {
-                    return $"[E] Tutup {doorDisplayName}";
+                    return $"[E] Close {doorDisplayName}";
                 }
 
-                return $"[E] Buka {doorDisplayName}";
+                return $"[E] Open {doorDisplayName}";
             }
         }
 
@@ -85,6 +85,7 @@ namespace GameDevelopmentProject.Environment
             if (isLocked)
             {
                 Debug.Log($"[ManualDoorInteraction] {doorDisplayName} is locked.", this);
+                Audio.CherzoAudioManager.Instance?.PlayAccessResult(false);
                 return;
             }
 

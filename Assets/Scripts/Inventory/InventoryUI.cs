@@ -19,6 +19,7 @@ public class InventoryUI : MonoBehaviour
     private bool isInventoryOpen;
     private GameDevelopmentProject.Quest.VirtualTerminalUI cachedTerminal;
     private GameDevelopmentProject.UI.GameplayHUDController cachedHud;
+    private GameDevelopmentProject.UI.ItGuideDocumentViewer itGuideViewer;
 
     private void Start()
     {
@@ -47,6 +48,7 @@ public class InventoryUI : MonoBehaviour
 
     public bool IsOpen => m_inventoryPanel != null && m_inventoryPanel.activeSelf;
     public bool IsInventoryOpen => isInventoryOpen;
+    public bool IsDocumentViewerOpen => itGuideViewer != null && itGuideViewer.IsOpen;
 
     private void InventoryVisibility()
     {
@@ -62,6 +64,22 @@ public class InventoryUI : MonoBehaviour
             return;
         }
 
+        if (isInventoryOpen && itGuideViewer != null && itGuideViewer.IsOpen)
+        {
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                itGuideViewer.Close(animate: true);
+                return;
+            }
+
+            if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame)
+            {
+                itGuideViewer.Close(animate: false);
+                ToggleInventory();
+                return;
+            }
+        }
+
         if (Keyboard.current != null && Keyboard.current.tabKey.wasPressedThisFrame)
         {
             ToggleInventory();
@@ -73,6 +91,7 @@ public class InventoryUI : MonoBehaviour
         if (m_inventoryPanel == null) return;
 
         bool newState = !isInventoryOpen;
+        GameDevelopmentProject.Audio.CherzoAudioManager.Instance?.PlayInventoryToggle(newState);
 
         if (newState)
         {
@@ -86,6 +105,10 @@ public class InventoryUI : MonoBehaviour
         }
         else
         {
+            if (itGuideViewer != null && itGuideViewer.IsOpen)
+            {
+                itGuideViewer.Close(animate: false);
+            }
             if (EventSystem.current != null)
             {
                 EventSystem.current.SetSelectedGameObject(null);
@@ -183,6 +206,28 @@ public class InventoryUI : MonoBehaviour
 
     private void HandleItemSelected(InventoryItemData itemData)
     {
+        if (itemData != null && itemData.id == GameDevelopmentProject.Quest.QuestGameplayIds.GuideItem)
+        {
+            if (itGuideViewer == null)
+            {
+                itGuideViewer = GetComponent<GameDevelopmentProject.UI.ItGuideDocumentViewer>();
+                if (itGuideViewer == null)
+                {
+                    itGuideViewer = gameObject.AddComponent<GameDevelopmentProject.UI.ItGuideDocumentViewer>();
+                }
+            }
+
+            itGuideViewer.Open(
+                itemData,
+                onEquip: () =>
+                {
+                    OnItemSelected?.Invoke(itemData);
+                    ToggleInventory();
+                },
+                onClosed: null);
+            return;
+        }
+
         OnItemSelected?.Invoke(itemData);
         ToggleInventory();
     }

@@ -1,3 +1,4 @@
+using GameDevelopmentProject.Cutscene;
 using DefaultNamespace;
 using UnityEngine;
 
@@ -47,6 +48,8 @@ namespace GameDevelopmentProject.Quest
 
         public void Interact(InteractionController interactionController)
         {
+            if (eventHub != null && eventHub.TryGetComponent(out GameplayCutsceneController activeShot) && activeShot.Playing)
+                return;
             EnsureDependencies();
 
             if (eventHub == null)
@@ -129,17 +132,11 @@ namespace GameDevelopmentProject.Quest
                         }
 
                         HasGrantedMaintenanceWingAccess = true;
-                        Debug.Log(
-                            "Maintenance Wing access granted after second ID Card scan on the Main Room Control Panel.",
-                            this);
-                        eventHub.PublishAccessResolved(
-                            QuestGameplayIds.MaintenanceWingAccess,
-                            GameplayInteractionResult.Success,
-                            "Maintenance Wing access granted.");
-
-                        if (doorToOpen != null)
+                        var cutscene = eventHub.GetComponent<GameplayCutsceneController>();
+                        if (cutscene == null || !cutscene.Play(GameplayShot.CardScan, interactionController,
+                            transform, GrantAccess, doorToOpen))
                         {
-                            doorToOpen.OpenDoor();
+                            GrantAccess();
                         }
                         return;
                     }
@@ -257,6 +254,23 @@ namespace GameDevelopmentProject.Quest
             {
                 HasFoundHiddenMessage = true;
                 Debug.Log("Control Panel fuse installation is now available.", this);
+            }
+        }
+
+        private void GrantAccess()
+        {
+            if (this == null || eventHub == null) return;
+            Debug.Log(
+                "Maintenance Wing access granted after second ID Card scan on the Main Room Control Panel.",
+                this);
+            eventHub.PublishAccessResolved(
+                QuestGameplayIds.MaintenanceWingAccess,
+                GameplayInteractionResult.Success,
+                "Maintenance Wing access granted.");
+
+            if (doorToOpen != null)
+            {
+                doorToOpen.OpenDoor();
             }
         }
 

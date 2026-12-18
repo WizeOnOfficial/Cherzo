@@ -28,6 +28,8 @@ namespace GameDevelopmentProject.Quest.Uas
         private MaterialPropertyBlock lightProperties;
         private int displayedModules = -1;
 
+        internal UasStation StationType => station;
+
         public string InteractMsg => panel != null && panel.CanOpen(station) ? station switch
         {
             UasStation.Terminal => "[E] Use HYDRA terminal",
@@ -40,6 +42,12 @@ namespace GameDevelopmentProject.Quest.Uas
             UasStation.Synthesizer => "[E] Use Laboratory Synthesizer",
             _ => string.Empty
         } : string.Empty;
+
+        private void Start()
+        {
+            if (station == UasStation.MachineryPanel && panel != null)
+                panel.RegisterMachineryPanel(transform);
+        }
 
         public void Interact(InteractionController interactionController)
         {
